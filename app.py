@@ -440,10 +440,9 @@ st.markdown(
 )
 
 PARQUET_PATH = "episodes.parquet"
-MN_PATTERN = re.compile(
-    r"([ӨөҮү]|[А-Яа-яЁё]{2,}\s+[А-Яа-яЁё]{2,}|mongol|ulaanbaatar|\bmgl\b|\bub\b|монгол|улаанбаатар)",
-    re.IGNORECASE,
-)
+
+# Strict Cyrillic check: requires Mongolian letters Ө/Ү or at least 2 Cyrillic words (excludes English gaming/travel channels)
+MN_CYRILLIC_PATTERN = re.compile(r"([ӨөҮү]|[А-Яа-яЁё]{2,}\s+[А-Яа-яЁё]{2,})")
 
 
 def format_views(n: int) -> str:
@@ -469,16 +468,11 @@ def load_search_engine():
 
     df = duckdb.sql(f"SELECT * FROM '{PARQUET_PATH}'").df()
 
-    combined_text = (
-        df["title"].fillna("")
-        + " "
-        + df["channel_title"].fillna("")
-        + " "
-        + df["tags"].fillna("")
-        + " "
-        + df["pitch"].fillna("")
-    )
-    df["is_mongolian"] = combined_text.apply(lambda t: bool(MN_PATTERN.search(t)))
+    country_col = df["channel_country"].fillna("") if "channel_country" in df.columns else pd.Series("", index=df.index)
+    title_and_channel = df["title"].fillna("") + " " + df["channel_title"].fillna("")
+    full_text = title_and_channel + " " + df["pitch"].fillna("")
+
+    df["is_mongolian"] = (country_col == "MN") | full_text.apply(lambda t: bool(MN_CYRILLIC_PATTERN.search(t)))
 
     corpus = (
         (df["title"].fillna("") + " ") * 3
@@ -552,7 +546,7 @@ def open_guide_modal():
                 <div class="guide-tag">🇲🇳 3. Regional & Vibe Filters</div>
                 <div class="guide-heading">Mongolia Mode & Tuning</div>
                 <div class="guide-text">
-                    Toggle <b>🇲🇳 Mongolia</b> in the top bar for Mongolian podcasts, comedy & docs, tap any card to screen it, or click <b>✦ Tune Feed Like This</b> inside the player.
+                    Toggle <b>🇲🇳 Mongolia</b> in the top bar for real Mongolian creators & podcasts, tap any card to screen it, or click <b>✦ Tune Feed Like This</b> inside the player.
                 </div>
             </div>
         </div>
@@ -664,7 +658,7 @@ with c_mn:
         mn_label,
         type="primary" if st.session_state.mongolia_only else "secondary",
         use_container_width=True,
-        help="Toggle Mongolia-only podcasts, comedy, culture & documentaries",
+        help="Toggle genuine Mongolian creators & podcasts",
     ):
         clear_watch_param()
         st.session_state.mongolia_only = not st.session_state.mongolia_only
@@ -708,13 +702,13 @@ with c_help:
 if st.session_state.mongolia_only:
     VIBES = {
         "🇲🇳 All Mongolia": "",
-        "🎙️ Podcasts & Talks": "подкаст ярилцлага дугаар podcast interview",
-        "😂 Comedy & Culture": "комеди хошин залуус энтертайнмент comedy",
-        "💼 Business & Tech": "бизнес стартап технологи санхүү хөрөнгө business tech",
-        "🎵 Music & Cinema": "хөгжим реп кино уран бүтээлч дуу music film",
-        "🕵️ Crime & Psychology": "гэмт хэрэг нууц сэтгэл зүй crime psychology",
-        "🥊 Sports & Esports": "бөх спорт тулаан esports mma",
-        "🏛️ History & Society": "түүх нийгэм улс төр соёл history",
+        "🎙️ Podcasts & Talks": "подкаст ярилцлага дугаар",
+        "😂 Comedy & Culture": "комеди хошин залуус энтертайнмент",
+        "💼 Business & Tech": "бизнес стартап технологи санхүү хөрөнгө",
+        "🎵 Music & Cinema": "хөгжим реп кино уран бүтээлч дуу",
+        "🕵️ Crime & Psychology": "гэмт хэрэг нууц сэтгэл зүй",
+        "🥊 Sports & Esports": "бөх спорт тулаан esports",
+        "🏛️ History & Society": "түүх нийгэм улс төр соёл",
         "🪦 Silent Channels (1y+)": "__DORMANT__",
     }
     default_vibe = "🇲🇳 All Mongolia"
@@ -810,7 +804,10 @@ def make_watch_href(video_id: str) -> str:
 
 
 if ranked.empty:
-    st.warning("No Mongolian videos indexed yet—run the GitHub Action harvester once after updating `harvester.py` to populate Mongolian channels!")
+    st.info(
+        "No Mongolian creator videos in `episodes.parquet` yet. "
+        "Go to your GitHub repo **Actions → Populate Video Vault → Run workflow** once to harvest Mongolian creators!"
+    )
     st.stop()
 
 # --- Hero Broadcast Feature (Page 1) ---
