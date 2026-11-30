@@ -35,7 +35,6 @@ st.markdown(
         --text-dim: #71717a;
     }
 
-    /* Strip Streamlit Chrome */
     header[data-testid="stHeader"],
     #MainMenu,
     footer,
@@ -63,12 +62,11 @@ st.markdown(
         padding-bottom: 4rem !important;
     }
 
-    /* Dialog Screening Room */
     div[data-testid="stDialog"] div[role="dialog"] {
         background: #101014 !important;
         border: 1px solid rgba(255, 255, 255, 0.14) !important;
         border-radius: 20px !important;
-        max-width: 980px !important;
+        max-width: 920px !important;
         width: 92vw !important;
     }
 
@@ -79,7 +77,7 @@ st.markdown(
         justify-content: space-between;
         padding-bottom: 1.1rem;
         border-bottom: 1px solid var(--border-hairline);
-        margin-bottom: 1.4rem;
+        margin-bottom: 1.2rem;
     }
     .wordmark {
         font-family: 'Instrument Serif', Georgia, serif;
@@ -110,6 +108,39 @@ st.markdown(
         padding: 3px 9px;
         border-radius: 999px;
         font-weight: 600;
+    }
+
+    /* Guide Cards Inside Onboarding Modal */
+    .guide-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin: 14px 0 18px 0;
+    }
+    .guide-box {
+        background: #16161c;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 14px;
+        padding: 14px 15px;
+    }
+    .guide-tag {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.7rem;
+        color: #ff785e;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 6px;
+    }
+    .guide-heading {
+        font-weight: 700;
+        font-size: 0.96rem;
+        color: #fafaf9;
+        margin-bottom: 6px;
+    }
+    .guide-text {
+        font-size: 0.81rem;
+        line-height: 1.48;
+        color: #a1a1aa;
     }
 
     /* Search Input */
@@ -238,7 +269,6 @@ st.markdown(
         gap: 7px;
     }
 
-    /* Section Header */
     .section-label {
         font-family: 'IBM Plex Mono', monospace;
         font-size: 0.75rem;
@@ -362,7 +392,6 @@ st.markdown(
         white-space: nowrap;
     }
 
-    /* Subtle Utility Buttons */
     div[data-testid="stButton"] button,
     div[data-testid="stLinkButton"] a,
     div[data-testid="stPopover"] button {
@@ -385,6 +414,7 @@ st.markdown(
     @media (max-width: 860px) {
         .hero-stage { grid-template-columns: 1fr; }
         .ed-card { grid-template-columns: 1fr; }
+        .guide-grid { grid-template-columns: 1fr; }
     }
     </style>
     """,
@@ -441,6 +471,8 @@ if "seed_video_id" not in st.session_state:
     st.session_state.seed_video_id = st.query_params.get("seed", None)
 if "watchlist" not in st.session_state:
     st.session_state.watchlist = []
+if "seen_welcome" not in st.session_state:
+    st.session_state.seen_welcome = False
 
 url_watch_id = st.query_params.get("watch", None)
 
@@ -448,6 +480,52 @@ url_watch_id = st.query_params.get("watch", None)
 def clear_watch_param():
     if "watch" in st.query_params:
         del st.query_params["watch"]
+
+
+def mark_welcome_seen():
+    st.session_state.seen_welcome = True
+
+
+# --- First-Time Visitor Guide & Manual Help Modal ---
+@st.dialog("WELCOME TO DEAD AIR // HOW IT WORKS", width="large", on_dismiss=mark_welcome_seen)
+def open_guide_modal():
+    st.markdown(
+        """
+        <div style="font-family:'Instrument Serif',serif; font-size:1.95rem; line-height:1.15; color:#fafaf9; margin-bottom:6px;">
+            Algorithm-free discovery for underrated long-form YouTube.
+        </div>
+        <div style="font-size:0.88rem; color:#a1a1aa; margin-bottom:10px;">
+            Dead Air scans thousands of independent video essays, documentaries, and deep-dive podcasts to surface breakout episodes that mainstream feeds bury.
+        </div>
+        <div class="guide-grid">
+            <div class="guide-box">
+                <div class="guide-tag">⚡ 1. Outlier Multiplier</div>
+                <div class="guide-heading">43.9x Usual Views</div>
+                <div class="guide-text">
+                    Compares a video's views against that creator's typical video. If a small channel averages 5K views and one episode hits 220K, it scores <b>44x</b>—a massive signal of quality.
+                </div>
+            </div>
+            <div class="guide-box">
+                <div class="guide-tag">💎 2. Bayesian Approval</div>
+                <div class="guide-heading">True Audience Love</div>
+                <div class="guide-text">
+                    Measures smoothed like-to-view ratio and comment depth, weighted toward independent creators under 350K views so genuine sleeper hits rise to the top.
+                </div>
+            </div>
+            <div class="guide-box">
+                <div class="guide-tag">🎛️ 3. How to Explore</div>
+                <div class="guide-heading">Tap, Tune & Queue</div>
+                <div class="guide-text">
+                    <b>Tap any card</b> to screen it instantly, click <b>✦ Tune Feed Like This</b> inside the player to find similar vibes, or browse <b>Silent Channels (1y+)</b> for abandoned gems.
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.button("Start Exploring the Vault →", use_container_width=True):
+        st.session_state.seen_welcome = True
+        st.rerun()
 
 
 # --- Screening Room Modal ---
@@ -481,8 +559,8 @@ def open_theater_modal(video_id: str):
     )
     st.caption(
         f"**{prow['channel_title']}** • {format_views(prow['views'])} views "
-        f"(channel median {format_views(prow['channel_median_views'])}) • "
-        f"{prow['outlier_ratio']}x breakout • {prow['like_ratio']}% approval"
+        f"(channel usual: {format_views(prow['channel_median_views'])}) • "
+        f"⚡ {prow['outlier_ratio']}x usual views • 💎 {prow['like_ratio']}% approval"
     )
     if prow.get("pitch"):
         st.write(prow["pitch"])
@@ -506,8 +584,11 @@ def open_theater_modal(video_id: str):
             st.rerun()
 
 
+# Show video modal if ?watch= is active; otherwise show first-visit guide once per session
 if url_watch_id:
     open_theater_modal(url_watch_id)
+elif not st.session_state.seen_welcome:
+    open_guide_modal()
 
 # --- Editorial Masthead ---
 st.markdown(
@@ -525,8 +606,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- Clean Pill Search & Floating Popover Controls ---
-c_search, c_tune, c_rand, c_queue = st.columns([4.4, 1.0, 1.0, 1.0], gap="small")
+# --- Search, Filters, Random, Queue & Guide Bar ---
+c_search, c_tune, c_rand, c_queue, c_help = st.columns([4.1, 0.95, 1.05, 0.95, 1.05], gap="small")
 with c_search:
     search_query = st.text_input(
         "Search",
@@ -560,6 +641,9 @@ with c_queue:
             if st.button("Clear Queue", use_container_width=True):
                 st.session_state.watchlist = []
                 st.rerun()
+with c_help:
+    if st.button("? How It Works", use_container_width=True):
+        open_guide_modal()
 
 # --- Curated Channels / Mood Strip ---
 VIBES = {
@@ -646,7 +730,7 @@ def make_watch_href(video_id: str) -> str:
     return "?" + urllib.parse.urlencode(params)
 
 
-# --- Hero Broadcast Feature (Shown on Page 1) ---
+# --- Hero Broadcast Feature (Page 1) ---
 PAGE_SIZE = 16
 if st.session_state.page == 1 and len(ranked) > 0:
     hero = ranked.iloc[0]
@@ -661,14 +745,14 @@ if st.session_state.page == 1 and len(ranked) > 0:
                 </div>
                 <div class="hero-copy">
                     <div>
-                        <div class="kicker">FEATURED BROADCAST • {hero['outlier_ratio']}X CHANNEL OUTLIER • {format_duration(hero['duration_min'])}</div>
+                        <div class="kicker">FEATURED BROADCAST • {hero['outlier_ratio']}X USUAL CHANNEL VIEWS • {format_duration(hero['duration_min'])}</div>
                         <div class="hero-headline">{html.escape(str(hero['title']))}</div>
                         <div class="hero-deck">{html.escape(str(hero['pitch'] or 'An exceptional deep-dive episode selected by Bayesian audience reception.'))}</div>
                     </div>
                     <div class="hero-cta-row">
                         <div class="creator-pill">
                             <img src="{hero_avatar}" />
-                            <span>{html.escape(str(hero['channel_title']))} • {format_views(hero['views'])} views</span>
+                            <span>{html.escape(str(hero['channel_title']))} • {format_views(hero['views'])} views (avg {format_views(hero['channel_median_views'])})</span>
                         </div>
                         <span class="watch-pill">▶ Screen Now</span>
                     </div>
@@ -726,7 +810,7 @@ for idx, (_, row) in enumerate(page_df.iterrows()):
                                 <img src="{avatar}" loading="lazy" />
                                 <span>{html.escape(str(row['channel_title']))} • {format_views(row['views'])}</span>
                             </div>
-                            <span class="signal-tag">{row['outlier_ratio']}x • {row['like_ratio']}%{silent_note}</span>
+                            <span class="signal-tag">{row['outlier_ratio']}x usual • {row['like_ratio']}% approval{silent_note}</span>
                         </div>
                     </div>
                 </div>
