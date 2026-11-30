@@ -1,5 +1,6 @@
 import os
 import html
+import urllib.parse
 import duckdb
 import numpy as np
 import pandas as pd
@@ -14,7 +15,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# --- Aggressive Chrome Removal & Custom Cinema-Vault Design System ---
+# --- Aggressive Chrome Removal & Custom YouTube-Style Vault CSS ---
 st.markdown(
     """
     <style>
@@ -26,14 +27,13 @@ st.markdown(
         --bg-card: #13161f;
         --bg-card-hover: #181c28;
         --border-subtle: rgba(255, 255, 255, 0.08);
-        --border-glow: rgba(16, 185, 129, 0.45);
+        --border-glow: rgba(16, 185, 129, 0.55);
         --accent-emerald: #10b981;
         --accent-amber: #f59e0b;
         --text-primary: #f3f4f6;
         --text-muted: #9ca3af;
     }
 
-    /* Hide default Streamlit header, footer, deploy button, and decoration */
     header[data-testid="stHeader"],
     #MainMenu,
     footer,
@@ -63,7 +63,16 @@ st.markdown(
         max-width: 1480px !important;
     }
 
-    /* Custom Brand Masthead */
+    /* Make Theater Dialog Extra Wide & Sleek */
+    div[data-testid="stDialog"] div[role="dialog"] {
+        background: #0d1017 !important;
+        border: 1px solid rgba(16, 185, 129, 0.35) !important;
+        border-radius: 18px !important;
+        max-width: 960px !important;
+        width: 92vw !important;
+    }
+
+    /* Masthead */
     .masthead {
         display: flex;
         align-items: center;
@@ -95,6 +104,7 @@ st.markdown(
         font-weight: 800;
         letter-spacing: -0.04em;
         color: #fff;
+        text-decoration: none;
     }
     .brand-sub {
         font-size: 0.8rem;
@@ -106,7 +116,7 @@ st.markdown(
         font-family: 'JetBrains Mono', monospace;
     }
 
-    /* Search Input Styling */
+    /* Search Input */
     div[data-testid="stTextInput"] input {
         background: var(--bg-surface) !important;
         border: 1px solid var(--border-subtle) !important;
@@ -114,14 +124,13 @@ st.markdown(
         color: #fff !important;
         padding: 0.7rem 1rem !important;
         font-size: 0.95rem !important;
-        transition: all 0.2s ease;
     }
     div[data-testid="stTextInput"] input:focus {
         border-color: var(--accent-emerald) !important;
         box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
     }
 
-    /* Pill Radio / Segmented Vibe Bar */
+    /* Vibe Pills */
     div[data-testid="stPills"] button {
         background: var(--bg-surface) !important;
         border: 1px solid var(--border-subtle) !important;
@@ -130,11 +139,6 @@ st.markdown(
         font-size: 0.82rem !important;
         font-weight: 600 !important;
         padding: 0.35rem 0.9rem !important;
-        transition: all 0.18s ease !important;
-    }
-    div[data-testid="stPills"] button:hover {
-        border-color: rgba(255,255,255,0.25) !important;
-        color: #fff !important;
     }
     div[data-testid="stPills"] button[aria-checked="true"],
     div[data-testid="stPills"] button[kind="pillsActive"] {
@@ -143,19 +147,25 @@ st.markdown(
         color: #6ee7b7 !important;
     }
 
-    /* Custom Video Card */
+    /* Clickable YouTube-Style Card */
+    .card-link {
+        text-decoration: none !important;
+        color: inherit !important;
+        display: block;
+        cursor: pointer;
+    }
     .vault-card {
         background: var(--bg-card);
         border: 1px solid var(--border-subtle);
         border-radius: 16px;
         overflow: hidden;
-        transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         margin-bottom: 0.55rem;
     }
-    .vault-card:hover {
+    .card-link:hover .vault-card {
         transform: translateY(-4px);
         border-color: var(--border-glow);
-        box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.75);
+        box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.8);
         background: var(--bg-card-hover);
     }
     .thumb-stage {
@@ -171,13 +181,34 @@ st.markdown(
         object-fit: cover;
         transition: transform 0.35s ease;
     }
-    .vault-card:hover .thumb-stage img {
-        transform: scale(1.04);
+    .card-link:hover .thumb-stage img {
+        transform: scale(1.05);
     }
-    .thumb-gradient {
+    .play-overlay {
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, transparent 45%, rgba(7,8,11,0.92) 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.28);
+        opacity: 0;
+        transition: opacity 0.2s ease;
+    }
+    .card-link:hover .play-overlay {
+        opacity: 1;
+    }
+    .play-circle {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: rgba(16, 185, 129, 0.94);
+        color: #022c22;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        font-weight: 800;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
     }
     .badge-row {
         position: absolute;
@@ -188,6 +219,7 @@ st.markdown(
         justify-content: space-between;
         align-items: center;
         gap: 6px;
+        z-index: 2;
     }
     .gem-badge {
         font-family: 'JetBrains Mono', monospace;
@@ -197,7 +229,6 @@ st.markdown(
         border-radius: 999px;
         background: rgba(16, 185, 129, 0.92);
         color: #022c22;
-        backdrop-filter: blur(6px);
     }
     .outlier-badge {
         font-family: 'JetBrains Mono', monospace;
@@ -215,11 +246,12 @@ st.markdown(
         font-family: 'JetBrains Mono', monospace;
         font-size: 0.73rem;
         font-weight: 700;
-        background: rgba(0, 0, 0, 0.82);
+        background: rgba(0, 0, 0, 0.85);
         border: 1px solid rgba(255,255,255,0.14);
         color: #f9fafb;
         padding: 2px 7px;
         border-radius: 6px;
+        z-index: 2;
     }
     .card-body {
         padding: 13px 14px 12px 14px;
@@ -235,6 +267,9 @@ st.markdown(
         overflow: hidden;
         min-height: 2.65rem;
         margin-bottom: 8px;
+    }
+    .card-link:hover .card-title {
+        color: #6ee7b7;
     }
     .card-pitch {
         font-size: 0.79rem;
@@ -276,8 +311,9 @@ st.markdown(
         color: #6b7280;
     }
 
-    /* Sleek Action Buttons Below Card */
-    div[data-testid="stButton"] button {
+    /* Action Buttons */
+    div[data-testid="stButton"] button,
+    div[data-testid="stLinkButton"] a {
         background: var(--bg-surface) !important;
         border: 1px solid var(--border-subtle) !important;
         color: #e5e7eb !important;
@@ -287,22 +323,11 @@ st.markdown(
         padding: 0.4rem 0.6rem !important;
         transition: all 0.16s ease !important;
     }
-    div[data-testid="stButton"] button:hover {
+    div[data-testid="stButton"] button:hover,
+    div[data-testid="stLinkButton"] a:hover {
         border-color: var(--accent-emerald) !important;
         color: #6ee7b7 !important;
         background: rgba(16, 185, 129, 0.08) !important;
-    }
-
-    /* Cinema Theater Box */
-    .theater-banner {
-        background: linear-gradient(90deg, rgba(16,185,129,0.12), rgba(19,22,31,0.95));
-        border: 1px solid var(--border-glow);
-        border-radius: 14px;
-        padding: 12px 18px;
-        margin-bottom: 12px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
     }
     </style>
     """,
@@ -352,15 +377,79 @@ def load_search_engine():
 
 df, vectorizer, tfidf_matrix = load_search_engine()
 
-# --- Session State ---
-for k, default in {
-    "playing_id": None,
-    "page": 1,
-    "seed_video_id": None,
-    "watchlist": [],
-}.items():
-    if k not in st.session_state:
-        st.session_state[k] = default
+# --- Session State & URL Query Params ---
+if "page" not in st.session_state:
+    st.session_state.page = int(st.query_params.get("p", 1))
+if "seed_video_id" not in st.session_state:
+    st.session_state.seed_video_id = st.query_params.get("seed", None)
+if "watchlist" not in st.session_state:
+    st.session_state.watchlist = []
+
+# Sync URL query param (?watch=VIDEO_ID) when user taps any card thumbnail/title
+url_watch_id = st.query_params.get("watch", None)
+
+
+def clear_watch_param():
+    if "watch" in st.query_params:
+        del st.query_params["watch"]
+
+
+# --- Instant Cinema Theater Modal (Opens Right Over Current Scroll Position) ---
+@st.dialog("DEAD AIR // SCREENING ROOM", width="large", on_dismiss=clear_watch_param)
+def open_theater_modal(video_id: str):
+    match = df[df["video_id"] == video_id]
+    if match.empty:
+        st.warning("Episode not found in current vault index.")
+        return
+
+    prow = match.iloc[0]
+    yt_url = f"https://www.youtube.com/watch?v={video_id}"
+
+    # Autoplay embedded YouTube iframe so tapping a card starts playback immediately
+    st.markdown(
+        f"""
+        <div style="position:relative; width:100%; aspect-ratio:16/9; border-radius:12px; overflow:hidden; background:#000; margin-bottom:14px;">
+            <iframe
+                src="https://www.youtube.com/embed/{video_id}?autoplay=1&rel=0"
+                style="position:absolute; inset:0; width:100%; height:100%; border:0;"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen>
+            </iframe>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(f"### {prow['title']}")
+    st.caption(
+        f"**{prow['channel_title']}** ({format_views(prow['channel_subs'])} subs) • "
+        f"{format_views(prow['views'])} views (median {format_views(prow['channel_median_views'])}) • "
+        f"⚡ {prow['outlier_ratio']}x breakout • 💎 {prow['like_ratio']}% like score"
+    )
+    if prow.get("pitch"):
+        st.write(prow["pitch"])
+
+    m1, m2, m3 = st.columns([1.4, 1.4, 1.0], gap="small")
+    with m1:
+        st.link_button("↗ Open on YouTube", yt_url, use_container_width=True)
+    with m2:
+        if st.button("✨ More Like This", key=f"modal_sim_{video_id}", use_container_width=True):
+            clear_watch_param()
+            st.session_state.seed_video_id = video_id
+            st.session_state.page = 1
+            st.rerun()
+    with m3:
+        is_saved = video_id in st.session_state.watchlist
+        if st.button("✓ Saved" if is_saved else "+ Save", key=f"modal_save_{video_id}", use_container_width=True):
+            if is_saved:
+                st.session_state.watchlist.remove(video_id)
+            else:
+                st.session_state.watchlist.append(video_id)
+            st.rerun()
+
+
+if url_watch_id:
+    open_theater_modal(url_watch_id)
 
 # --- Masthead Bar ---
 st.markdown(
@@ -368,10 +457,10 @@ st.markdown(
     <div class="masthead">
         <div class="brand-lockup">
             <div class="live-dot"></div>
-            <div class="brand-title">DEAD AIR // VAULT</div>
+            <a class="brand-title" href="?" target="_self">DEAD AIR // VAULT</a>
             <div class="brand-sub">{len(df):,} GEMS • {df['channel_id'].nunique():,} CREATORS</div>
         </div>
-        <div class="brand-sub">BAYESIAN OUTLIER DISCOVERY ENGINE</div>
+        <div class="brand-sub">TAP ANY THUMBNAIL TO SCREEN</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -382,6 +471,7 @@ s1, s2, s3, s4 = st.columns([4.2, 1.1, 1.1, 1.0], gap="small")
 with s1:
     search_query = st.text_input(
         "Search Vault",
+        value=st.query_params.get("q", ""),
         placeholder="Search forgotten history, distributed systems, cold war, film essays, architecture...",
         label_visibility="collapsed",
         key="main_search_input",
@@ -389,9 +479,7 @@ with s1:
 with s2:
     if st.button("🎲 Surprise", use_container_width=True):
         pick = df.head(min(350, len(df))).sample(1).iloc[0]
-        st.session_state.seed_video_id = pick["video_id"]
-        st.session_state.playing_id = pick["video_id"]
-        st.session_state.page = 1
+        st.query_params["watch"] = pick["video_id"]
         st.rerun()
 with s3:
     with st.popover("🎛️ Tune Feed", use_container_width=True):
@@ -408,13 +496,13 @@ with s4:
         else:
             saved_df = df[df["video_id"].isin(st.session_state.watchlist)]
             for _, srow in saved_df.iterrows():
-                st.markdown(f"**[{srow['title'][:48]}...](https://www.youtube.com/watch?v={srow['video_id']})**")
+                st.markdown(f"**[{srow['title'][:48]}...](?watch={srow['video_id']})**")
                 st.caption(f"{srow['channel_title']} • {format_duration(srow['duration_min'])}")
             if st.button("Clear Saved", use_container_width=True):
                 st.session_state.watchlist = []
                 st.rerun()
 
-# --- Crisp Non-Truncated Category Pills ---
+# --- Category Pills ---
 VIBES = {
     "🔥 Top Gems": "",
     "🧠 Science & Math": "science math physics quantum",
@@ -434,46 +522,6 @@ selected_vibe = st.pills(
     label_visibility="collapsed",
 )
 vibe_query = VIBES.get(selected_vibe, "") if selected_vibe else ""
-
-# --- Cinema Theater Stage (Expands Full-Width When Playing) ---
-if st.session_state.playing_id:
-    playing_rows = df[df["video_id"] == st.session_state.playing_id]
-    if not playing_rows.empty:
-        prow = playing_rows.iloc[0]
-        t_left, t_right = st.columns([5, 1])
-        with t_left:
-            st.markdown(
-                f"""
-                <div class="theater-banner">
-                    <div>
-                        <div style="font-size:0.75rem; color:#10b981; font-family:'JetBrains Mono',monospace;">NOW SCREENING // {html.escape(prow['channel_title']).upper()}</div>
-                        <div style="font-size:1.1rem; font-weight:700; color:#fff;">{html.escape(prow['title'])}</div>
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with t_right:
-            st.write("")
-            if st.button("✕ Close Theater", use_container_width=True):
-                st.session_state.playing_id = None
-                st.rerun()
-
-        v_col, info_col = st.columns([2.3, 1], gap="large")
-        with v_col:
-            st.video(f"https://www.youtube.com/watch?v={prow['video_id']}")
-        with info_col:
-            st.markdown(f"#### {prow['channel_title']}")
-            st.caption(
-                f"{format_views(prow['views'])} views (Channel median: {format_views(prow['channel_median_views'])}) • "
-                f"{prow['outlier_ratio']}x breakout • {prow['like_ratio']}% Bayesian like score"
-            )
-            st.write(prow["pitch"] or "No description summary indexed.")
-            if st.button("✨ Find More Like This", key="theater_similar", use_container_width=True):
-                st.session_state.seed_video_id = prow["video_id"]
-                st.session_state.page = 1
-                st.rerun()
-        st.divider()
 
 # --- Ranking & Recommendation Engine ---
 ranked = df[df["duration_min"] >= min_duration].copy()
@@ -505,6 +553,8 @@ elif st.session_state.seed_video_id and not search_query.strip():
         with banner_c2:
             if st.button("Reset Similarity", use_container_width=True):
                 st.session_state.seed_video_id = None
+                if "seed" in st.query_params:
+                    del st.query_params["seed"]
                 st.rerun()
 elif active_query:
     q_vec = vectorizer.transform([active_query])
@@ -527,7 +577,7 @@ elif active_query:
 else:
     ranked = ranked.sort_values("gem_score", ascending=False)
 
-# --- 3-Column Cinema Grid ---
+# --- 3-Column Tappable YouTube Grid ---
 PAGE_SIZE = 18
 total_pages = max(1, (len(ranked) + PAGE_SIZE - 1) // PAGE_SIZE)
 st.session_state.page = min(st.session_state.page, total_pages)
@@ -544,42 +594,52 @@ for i, (_, row) in enumerate(page_df.iterrows()):
     avatar = row.get("channel_avatar") or "https://www.gstatic.com/youtube/img/creator/no_profile_image.png"
     silent_str = f" • 🪦 {round(row['days_channel_silent'] / 365, 1)}y silent" if row["days_channel_silent"] >= 365 else ""
 
+    # Preserve current page/query in link so opening & closing modal keeps your exact feed spot
+    link_params = {"watch": vid, "p": str(st.session_state.page)}
+    if search_query.strip():
+        link_params["q"] = search_query.strip()
+    if st.session_state.seed_video_id:
+        link_params["seed"] = st.session_state.seed_video_id
+    card_href = "?" + urllib.parse.urlencode(link_params)
+
     with cols[i % 3]:
+        # Entire card (thumbnail + play overlay + title + channel info) is directly clickable like YouTube
         st.markdown(
             f"""
-            <div class="vault-card">
-                <div class="thumb-stage">
-                    <img src="{row['thumbnail']}" loading="lazy" />
-                    <div class="thumb-gradient"></div>
-                    <div class="badge-row">
-                        <span class="outlier-badge">⚡ {row['outlier_ratio']}x AVG</span>
-                        <span class="gem-badge">💎 {row['like_ratio']}%</span>
+            <a class="card-link" href="{card_href}" target="_self">
+                <div class="vault-card">
+                    <div class="thumb-stage">
+                        <img src="{row['thumbnail']}" loading="lazy" />
+                        <div class="play-overlay"><div class="play-circle">▶</div></div>
+                        <div class="badge-row">
+                            <span class="outlier-badge">⚡ {row['outlier_ratio']}x AVG</span>
+                            <span class="gem-badge">💎 {row['like_ratio']}%</span>
+                        </div>
+                        <div class="dur-tag">{format_duration(row['duration_min'])}</div>
                     </div>
-                    <div class="dur-tag">{format_duration(row['duration_min'])}</div>
-                </div>
-                <div class="card-body">
-                    <div class="card-title" title="{safe_title}">{safe_title}</div>
-                    <div class="card-pitch">{safe_pitch}</div>
-                    <div class="channel-strip">
-                        <img class="channel-avatar" src="{avatar}" loading="lazy" />
-                        <div style="overflow:hidden;">
-                            <div class="channel-info"><b>{safe_channel}</b></div>
-                            <div class="channel-stats">{format_views(row['views'])} views (med {format_views(row['channel_median_views'])}) • {row['release_year']}{silent_str}</div>
+                    <div class="card-body">
+                        <div class="card-title" title="{safe_title}">{safe_title}</div>
+                        <div class="card-pitch">{safe_pitch}</div>
+                        <div class="channel-strip">
+                            <img class="channel-avatar" src="{avatar}" loading="lazy" />
+                            <div style="overflow:hidden;">
+                                <div class="channel-info"><b>{safe_channel}</b></div>
+                                <div class="channel-stats">{format_views(row['views'])} views (med {format_views(row['channel_median_views'])}) • {row['release_year']}{silent_str}</div>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
+            </a>
             """,
             unsafe_allow_html=True,
         )
 
-        a1, a2, a3 = st.columns([1.3, 1.3, 0.9], gap="small")
+        a1, a2, a3 = st.columns([1.2, 1.3, 0.9], gap="small")
         with a1:
-            if st.button("▶ Watch", key=f"watch_{vid}", use_container_width=True):
-                st.session_state.playing_id = vid
-                st.rerun()
+            st.link_button("↗ YouTube", f"https://www.youtube.com/watch?v={vid}", use_container_width=True)
         with a2:
             if st.button("✨ Similar", key=f"sim_{vid}", use_container_width=True):
+                clear_watch_param()
                 st.session_state.seed_video_id = vid
                 st.session_state.page = 1
                 st.rerun()
@@ -597,6 +657,7 @@ st.markdown("<br/>", unsafe_allow_html=True)
 p1, p2, p3 = st.columns([1, 2, 1])
 with p1:
     if st.button("← Prev", disabled=(st.session_state.page <= 1), use_container_width=True):
+        clear_watch_param()
         st.session_state.page -= 1
         st.rerun()
 with p2:
@@ -607,5 +668,6 @@ with p2:
     )
 with p3:
     if st.button("Next →", disabled=(st.session_state.page >= total_pages), use_container_width=True):
+        clear_watch_param()
         st.session_state.page += 1
         st.rerun()
