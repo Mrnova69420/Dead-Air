@@ -48,29 +48,41 @@ TOPIC_POOL = [
     "music theory breakdown",
 ]
 
-# Pure Mongolian Cyrillic queries so search pulls real Mongolian creators (not foreign travel docs)
+# Every query uses distinctly Mongolian words (Ө/Ү or double vowels) so YouTube doesn't return Russian videos
 MONGOLIAN_TOPICS = [
     "монгол подкаст бүтэн дугаар",
-    "ярилцлага бүтэн дугаар подкаст",
+    "ярилцлага бүтэн дугаар",
     "чөлөөт яриа подкаст",
     "сонирхолтой яриа подкаст",
     "монгол комеди подкаст",
     "монгол залуус ярилцлага",
-    "энтертайнмент шоу подкаст",
     "монгол бизнес подкаст",
-    "стартап технологи подкаст",
-    "хөрөнгө оруулалт санхүү ярилцлага",
+    "стартап технологи монгол",
+    "хөрөнгө оруулалт монгол",
     "монгол реппер ярилцлага",
-    "уран бүтээлч ярилцлага подкаст",
-    "кино урлаг подкаст",
-    "гэмт хэрэг нууцлаг түүх",
-    "сэтгэл зүй подкаст",
-    "шинжлэх ухаан подкаст",
-    "нийгэм улс төр ярилцлага",
+    "уран бүтээлч ярилцлага",
+    "монгол кино урлаг",
+    "гэмт хэрэг нууцлаг монгол",
+    "сэтгэл зүй монгол подкаст",
+    "шинжлэх ухаан монгол",
+    "нийгэм улс төр монгол",
     "монгол бөх ярилцлага",
     "монгол спорт подкаст",
     "улаанбаатар подкаст",
+    "нийслэлийн засаг подкаст",
 ]
+
+# Matches Mongolian-exclusive Cyrillic (Ө/Ү, long double vowels аа/ээ/оо/уу/өө/үү) or core Mongolian terms
+STRICT_MN_REGEX = re.compile(
+    r"([ӨөҮү]|аа|ээ|оо|уу|өө|үү|монгол|улаанбаатар|дугаар|ярилцлага|нийслэл|залуус|бөх|mongolia|ulaanbaatar)",
+    re.IGNORECASE,
+)
+
+
+def is_authentic_mongolian(text: str, country: str = "") -> bool:
+    if country == "MN":
+        return True
+    return bool(STRICT_MN_REGEX.search(text or ""))
 
 
 def yt_get(endpoint: str, params: dict, unit_cost: int = 1) -> dict | None:
@@ -165,8 +177,11 @@ def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int 
         if not data:
             break
         for item in data.get("items", []):
-            cid = item.get("snippet", {}).get("channelId")
-            if cid and cid not in known:
+            snippet = item.get("snippet", {})
+            cid = snippet.get("channelId")
+            sample_text = f"{snippet.get('title', '')} {snippet.get('channelTitle', '')} {snippet.get('description', '')}"
+            # Reject Russian search leakage immediately before even adding to queue
+            if cid and cid not in known and is_authentic_mongolian(sample_text):
                 known[cid] = {"source": f"mn:{mq}", "last_indexed": None}
         time.sleep(0.15)
     return known
@@ -354,7 +369,6 @@ def run_harvest(channels_per_run: int = 100):
     known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=6)
     known = discover_mongolian_channels(YOUTUBE_API_KEY, known, queries_per_run=5)
 
-    # Prioritize newly discovered Mongolian channels first so they get indexed immediately
     unindexed_mn = [c for c, v in known.items() if not v.get("last_indexed") and str(v.get("source", "")).startswith("mn:")]
     unindexed_other = [c for c, v in known.items() if not v.get("last_indexed") and c not in unindexed_mn]
     oldest = sorted(
@@ -375,6 +389,13 @@ def run_harvest(channels_per_run: int = 100):
         known[cid]["last_indexed"] = now_iso
         if cid not in metas:
             continue
+
+        # Skip Russian channels that leaked via earlier mn: searches
+        if str(known[cid].get("source", "")).startswith("mn:"):
+            if metas[cid].get("channel_country") == "RU":
+                print(f"[Skip RU] {metas[cid]['channel_title']}")
+                continue
+
         print(f"[Harvest] {metas[cid]['channel_title']} ({metas[cid]['channel_subs']:,} subs) | Units: {UNITS_USED}")
         df_ch, descs = harvest_channel_videos(metas[cid], YOUTUBE_API_KEY)
         all_descs.extend(descs)
