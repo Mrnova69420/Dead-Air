@@ -14,7 +14,6 @@ BASE_URL = "https://www.googleapis.com/youtube/v3"
 CHANNELS_DB = "channels.json"
 EPISODES_DB = "episodes.parquet"
 
-# Safe per-run budget: 4 automated runs/day * 2,200 units = ~8,800 / 10,000 daily free units
 MAX_UNITS_PER_RUN = 2200
 QUOTA_EXHAUSTED = False
 UNITS_USED = 0
@@ -49,43 +48,32 @@ TOPIC_POOL = [
     "music theory breakdown",
 ]
 
+# Pure Mongolian Cyrillic queries so search pulls real Mongolian creators (not foreign travel docs)
 MONGOLIAN_TOPICS = [
-    # Podcasts & Conversations (all genres)
-    "монгол подкаст",
-    "подкаст бүтэн дугаар",
-    "ярилцлага бүтэн дугаар",
-    "сонирхолтой яриа подкаст",
+    "монгол подкаст бүтэн дугаар",
+    "ярилцлага бүтэн дугаар подкаст",
     "чөлөөт яриа подкаст",
-    # Comedy, Pop Culture & Street Talks
+    "сонирхолтой яриа подкаст",
     "монгол комеди подкаст",
-    "UB comedy podcast",
-    "монгол залуус подкаст",
-    "энтертайнмент подкаст монгол",
-    # Business, Startup, Finance & Tech
+    "монгол залуус ярилцлага",
+    "энтертайнмент шоу подкаст",
     "монгол бизнес подкаст",
-    "стартап технологи подкаст монгол",
-    "хөрөнгө оруулалт санхүү подкаст",
-    # Music, Hip-Hop & Creative Scene
+    "стартап технологи подкаст",
+    "хөрөнгө оруулалт санхүү ярилцлага",
     "монгол реппер ярилцлага",
-    "монгол хөгжим уран бүтээлч ярилцлага",
-    "кино урлаг подкаст монгол",
-    # True Crime, Mystery, Science & Society
-    "гэмт хэрэг нууцлаг түүх монгол",
-    "сэтгэл зүй подкаст монгол",
-    "шинжлэх ухаан технологи монгол",
-    "нийгэм улс төр ярилцлага монгол",
-    # Sports, MMA, Wrestling & Esports
+    "уран бүтээлч ярилцлага подкаст",
+    "кино урлаг подкаст",
+    "гэмт хэрэг нууцлаг түүх",
+    "сэтгэл зүй подкаст",
+    "шинжлэх ухаан подкаст",
+    "нийгэм улс төр ярилцлага",
     "монгол бөх ярилцлага",
     "монгол спорт подкаст",
-    "esports mongolia podcast",
-    # English-language Mongolian creators & diaspora
-    "Mongolia podcast",
-    "Ulaanbaatar vlog documentary",
+    "улаанбаатар подкаст",
 ]
 
 
 def yt_get(endpoint: str, params: dict, unit_cost: int = 1) -> dict | None:
-    """Quota-aware wrapper around YouTube Data API v3 GET requests."""
     global UNITS_USED, QUOTA_EXHAUSTED
 
     if QUOTA_EXHAUSTED or (UNITS_USED + unit_cost) > MAX_UNITS_PER_RUN:
@@ -125,7 +113,6 @@ def save_channels(channels: dict):
 
 
 def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -> dict:
-    """Rotates through global niche topics using search.list (100 units/call)."""
     chosen_queries = random.sample(TOPIC_POOL, min(queries_per_run, len(TOPIC_POOL)))
     for q in chosen_queries:
         if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN:
@@ -155,7 +142,6 @@ def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -
 
 
 def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int = 5) -> dict:
-    """Discovers broad-spectrum Mongolian long-form creators (podcasts, comedy, tech, music, crime, sports)."""
     chosen_queries = random.sample(MONGOLIAN_TOPICS, min(queries_per_run, len(MONGOLIAN_TOPICS)))
     for mq in chosen_queries:
         if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN:
@@ -169,6 +155,7 @@ def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int 
                 "type": "video",
                 "videoDuration": "long",
                 "regionCode": "MN",
+                "relevanceLanguage": "mn",
                 "maxResults": 50,
                 "order": "relevance",
                 "key": api_key,
@@ -186,7 +173,6 @@ def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int 
 
 
 def snowball_channels(descriptions: list[str], api_key: str, known: dict) -> dict:
-    """Extracts guest/collab channels from video descriptions."""
     uc_ids = set()
     handles = set()
     for desc in descriptions:
@@ -230,14 +216,16 @@ def fetch_channel_batch(channel_ids: list[str], api_key: str) -> dict:
             continue
         for item in data.get("items", []):
             cid = item["id"]
+            snippet = item.get("snippet", {})
             subs = int(item.get("statistics", {}).get("subscriberCount", 0))
             if subs > 8_000_000:
                 continue
-            thumbs = item.get("snippet", {}).get("thumbnails", {})
+            thumbs = snippet.get("thumbnails", {})
             avatar = thumbs.get("default", {}).get("url", "")
             meta[cid] = {
                 "channel_id": cid,
-                "channel_title": item.get("snippet", {}).get("title", "Unknown"),
+                "channel_title": snippet.get("title", "Unknown"),
+                "channel_country": snippet.get("country", ""),
                 "channel_subs": subs,
                 "channel_avatar": avatar,
                 "uulf_playlist": "UULF" + cid[2:],
@@ -312,6 +300,7 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
                     "video_id": item["id"],
                     "channel_id": meta["channel_id"],
                     "channel_title": meta["channel_title"],
+                    "channel_country": meta.get("channel_country", ""),
                     "channel_subs": meta["channel_subs"],
                     "channel_avatar": meta["channel_avatar"],
                     "title": snippet.get("title", "Untitled"),
@@ -365,12 +354,14 @@ def run_harvest(channels_per_run: int = 100):
     known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=6)
     known = discover_mongolian_channels(YOUTUBE_API_KEY, known, queries_per_run=5)
 
-    unindexed = [c for c, v in known.items() if not v.get("last_indexed")]
+    # Prioritize newly discovered Mongolian channels first so they get indexed immediately
+    unindexed_mn = [c for c, v in known.items() if not v.get("last_indexed") and str(v.get("source", "")).startswith("mn:")]
+    unindexed_other = [c for c, v in known.items() if not v.get("last_indexed") and c not in unindexed_mn]
     oldest = sorted(
         [c for c, v in known.items() if v.get("last_indexed")],
         key=lambda c: known[c]["last_indexed"],
     )
-    batch_cids = (unindexed + oldest)[:channels_per_run]
+    batch_cids = (unindexed_mn + unindexed_other + oldest)[:channels_per_run]
 
     metas = fetch_channel_batch(batch_cids, YOUTUBE_API_KEY)
     frames = []
