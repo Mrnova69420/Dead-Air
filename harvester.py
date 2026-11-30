@@ -49,6 +49,40 @@ TOPIC_POOL = [
     "music theory breakdown",
 ]
 
+MONGOLIAN_TOPICS = [
+    # Podcasts & Conversations (all genres)
+    "монгол подкаст",
+    "подкаст бүтэн дугаар",
+    "ярилцлага бүтэн дугаар",
+    "сонирхолтой яриа подкаст",
+    "чөлөөт яриа подкаст",
+    # Comedy, Pop Culture & Street Talks
+    "монгол комеди подкаст",
+    "UB comedy podcast",
+    "монгол залуус подкаст",
+    "энтертайнмент подкаст монгол",
+    # Business, Startup, Finance & Tech
+    "монгол бизнес подкаст",
+    "стартап технологи подкаст монгол",
+    "хөрөнгө оруулалт санхүү подкаст",
+    # Music, Hip-Hop & Creative Scene
+    "монгол реппер ярилцлага",
+    "монгол хөгжим уран бүтээлч ярилцлага",
+    "кино урлаг подкаст монгол",
+    # True Crime, Mystery, Science & Society
+    "гэмт хэрэг нууцлаг түүх монгол",
+    "сэтгэл зүй подкаст монгол",
+    "шинжлэх ухаан технологи монгол",
+    "нийгэм улс төр ярилцлага монгол",
+    # Sports, MMA, Wrestling & Esports
+    "монгол бөх ярилцлага",
+    "монгол спорт подкаст",
+    "esports mongolia podcast",
+    # English-language Mongolian creators & diaspora
+    "Mongolia podcast",
+    "Ulaanbaatar vlog documentary",
+]
+
 
 def yt_get(endpoint: str, params: dict, unit_cost: int = 1) -> dict | None:
     """Quota-aware wrapper around YouTube Data API v3 GET requests."""
@@ -87,16 +121,16 @@ def load_channels() -> dict:
 
 def save_channels(channels: dict):
     with open(CHANNELS_DB, "w", encoding="utf-8") as f:
-        json.dump(channels, f, indent=2)
+        json.dump(channels, f, indent=2, ensure_ascii=False)
 
 
-def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 8) -> dict:
-    """Rotates through niche topics using search.list (100 units/call) within budget."""
+def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -> dict:
+    """Rotates through global niche topics using search.list (100 units/call)."""
     chosen_queries = random.sample(TOPIC_POOL, min(queries_per_run, len(TOPIC_POOL)))
     for q in chosen_queries:
         if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN:
             break
-        print(f"[Discover] Searching niche: '{q}' (units used: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
+        print(f"[Discover Global] '{q}' (units: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
         data = yt_get(
             "search",
             {
@@ -116,6 +150,37 @@ def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 8) -
             cid = item.get("snippet", {}).get("channelId")
             if cid and cid not in known:
                 known[cid] = {"source": f"topic:{q}", "last_indexed": None}
+        time.sleep(0.15)
+    return known
+
+
+def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int = 5) -> dict:
+    """Discovers broad-spectrum Mongolian long-form creators (podcasts, comedy, tech, music, crime, sports)."""
+    chosen_queries = random.sample(MONGOLIAN_TOPICS, min(queries_per_run, len(MONGOLIAN_TOPICS)))
+    for mq in chosen_queries:
+        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN:
+            break
+        print(f"[Discover MN] '{mq}' (units: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
+        data = yt_get(
+            "search",
+            {
+                "part": "snippet",
+                "q": mq,
+                "type": "video",
+                "videoDuration": "long",
+                "regionCode": "MN",
+                "maxResults": 50,
+                "order": "relevance",
+                "key": api_key,
+            },
+            unit_cost=100,
+        )
+        if not data:
+            break
+        for item in data.get("items", []):
+            cid = item.get("snippet", {}).get("channelId")
+            if cid and cid not in known:
+                known[cid] = {"source": f"mn:{mq}", "last_indexed": None}
         time.sleep(0.15)
     return known
 
@@ -297,7 +362,8 @@ def run_harvest(channels_per_run: int = 100):
         raise SystemExit("Set YOUTUBE_API_KEY first.")
 
     known = load_channels()
-    known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=8)
+    known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=6)
+    known = discover_mongolian_channels(YOUTUBE_API_KEY, known, queries_per_run=5)
 
     unindexed = [c for c, v in known.items() if not v.get("last_indexed")]
     oldest = sorted(
