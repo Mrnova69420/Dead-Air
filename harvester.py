@@ -14,9 +14,12 @@ BASE_URL = "https://www.googleapis.com/youtube/v3"
 CHANNELS_DB = "channels.json"
 EPISODES_DB = "episodes.parquet"
 
+# Safe per-run budget across 4 daily runs (keeps search.list & general quota safely within limits)
 MAX_UNITS_PER_RUN = 2200
+MAX_SEARCH_CALLS_PER_RUN = 12
 QUOTA_EXHAUSTED = False
 UNITS_USED = 0
+SEARCH_CALLS_USED = 0
 
 STARTER_CHANNELS = [
     "UCYO_jab_esuFRV4b17AJtAw",
@@ -78,22 +81,30 @@ STRICT_MN_REGEX = re.compile(
     re.IGNORECASE,
 )
 
+NON_MN_COUNTRIES = {"RU", "KZ", "UA", "BY"}
+
 
 def is_authentic_mongolian(text: str, country: str = "") -> bool:
+    if country in NON_MN_COUNTRIES:
+        return False
     if country == "MN":
         return True
     return bool(STRICT_MN_REGEX.search(text or ""))
 
 
 def yt_get(endpoint: str, params: dict, unit_cost: int = 1) -> dict | None:
-    global UNITS_USED, QUOTA_EXHAUSTED
+    global UNITS_USED, SEARCH_CALLS_USED, QUOTA_EXHAUSTED
 
     if QUOTA_EXHAUSTED or (UNITS_USED + unit_cost) > MAX_UNITS_PER_RUN:
+        return None
+    if endpoint == "search" and SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
         return None
 
     try:
         resp = requests.get(f"{BASE_URL}/{endpoint}", params=params, timeout=15)
         UNITS_USED += unit_cost
+        if endpoint == "search":
+            SEARCH_CALLS_USED += 1
 
         if resp.status_code == 200:
             return resp.json()
@@ -127,7 +138,7 @@ def save_channels(channels: dict):
 def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -> dict:
     chosen_queries = random.sample(TOPIC_POOL, min(queries_per_run, len(TOPIC_POOL)))
     for q in chosen_queries:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN:
+        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
             break
         print(f"[Discover Global] '{q}' (units: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
         data = yt_get(
@@ -156,7 +167,7 @@ def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -
 def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int = 5) -> dict:
     chosen_queries = random.sample(MONGOLIAN_TOPICS, min(queries_per_run, len(MONGOLIAN_TOPICS)))
     for mq in chosen_queries:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN:
+        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
             break
         print(f"[Discover MN] '{mq}' (units: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
         data = yt_get(
@@ -180,7 +191,6 @@ def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int 
             snippet = item.get("snippet", {})
             cid = snippet.get("channelId")
             sample_text = f"{snippet.get('title', '')} {snippet.get('channelTitle', '')} {snippet.get('description', '')}"
-            # Reject Russian search leakage immediately before even adding to queue
             if cid and cid not in known and is_authentic_mongolian(sample_text):
                 known[cid] = {"source": f"mn:{mq}", "last_indexed": None}
         time.sleep(0.15)
@@ -361,6 +371,33 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
     return df, descriptions
 
 
+def purge_non_mongolian_leaks(df: pd.DataFrame, known: dict) -> pd.DataFrame:
+    """Permanently removes previously leaked Russian/CIS channels discovered via mn: queries."""
+    if df.empty:
+        return df
+
+    mn_discovered_cids = {c for c, v in known.items() if str(v.get("source", "")).startswith("mn:")}
+    if "channel_country" in df.columns:
+        df = df[~df["channel_country"].isin(NON_MN_COUNTRIES)].copy()
+
+    if mn_discovered_cids:
+        text_blob = (
+            df["title"].fillna("")
+            + " "
+            + df["channel_title"].fillna("")
+            + " "
+            + df["pitch"].fillna("")
+        )
+        has_mn = text_blob.apply(lambda t: bool(STRICT_MN_REGEX.search(t)))
+        mn_valid_cids = set(df.loc[has_mn, "channel_id"])
+        drop_mask = df["channel_id"].isin(mn_discovered_cids) & ~df["channel_id"].isin(mn_valid_cids)
+        if drop_mask.any():
+            print(f"[Purge] Removed {int(drop_mask.sum())} leaked non-Mongolian videos.")
+            df = df[~drop_mask].copy()
+
+    return df
+
+
 def run_harvest(channels_per_run: int = 100):
     if not YOUTUBE_API_KEY:
         raise SystemExit("Set YOUTUBE_API_KEY first.")
@@ -390,10 +427,9 @@ def run_harvest(channels_per_run: int = 100):
         if cid not in metas:
             continue
 
-        # Skip Russian channels that leaked via earlier mn: searches
         if str(known[cid].get("source", "")).startswith("mn:"):
-            if metas[cid].get("channel_country") == "RU":
-                print(f"[Skip RU] {metas[cid]['channel_title']}")
+            if metas[cid].get("channel_country") in NON_MN_COUNTRIES:
+                print(f"[Skip CIS/RU] {metas[cid]['channel_title']}")
                 continue
 
         print(f"[Harvest] {metas[cid]['channel_title']} ({metas[cid]['channel_subs']:,} subs) | Units: {UNITS_USED}")
@@ -416,13 +452,18 @@ def run_harvest(channels_per_run: int = 100):
         else:
             combined = fresh
 
+        combined = purge_non_mongolian_leaks(combined, known)
         combined = combined.sort_values("gem_score", ascending=False).reset_index(drop=True)
         combined.to_parquet(EPISODES_DB, index=False, compression="zstd")
         print(
             f"\n[Done] Spent ~{UNITS_USED} quota units. Vault now has {len(combined):,} videos across "
             f"{combined['channel_id'].nunique():,} channels ({len(known):,} total channels discovered)."
         )
-    else:
+    elif os.path.exists(EPISODES_DB):
+        existing = pd.read_parquet(EPISODES_DB)
+        cleaned = purge_non_mongolian_leaks(existing, known)
+        if len(cleaned) != len(existing):
+            cleaned.to_parquet(EPISODES_DB, index=False, compression="zstd")
         print(f"\n[Done] No new videos harvested this cycle (Units spent: ~{UNITS_USED}).")
 
 
