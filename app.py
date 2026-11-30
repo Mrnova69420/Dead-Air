@@ -9,31 +9,33 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 st.set_page_config(
-    page_title="DEAD AIR // Underground Video Vault",
-    page_icon="📡",
+    page_title="DEAD AIR — Late-Night Video Broadcast",
+    page_icon="📻",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
-# --- Aggressive Chrome Removal & Custom YouTube-Style Vault CSS ---
+# --- Editorial Magazine & Analog Broadcast Design System ---
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
 
     :root {
-        --bg-void: #07080b;
-        --bg-surface: #0e1016;
-        --bg-card: #13161f;
-        --bg-card-hover: #181c28;
-        --border-subtle: rgba(255, 255, 255, 0.08);
-        --border-glow: rgba(16, 185, 129, 0.55);
-        --accent-emerald: #10b981;
-        --accent-amber: #f59e0b;
-        --text-primary: #f3f4f6;
-        --text-muted: #9ca3af;
+        --bg-canvas: #09090b;
+        --bg-elevated: #121216;
+        --bg-card: #16161b;
+        --bg-card-hover: #1d1d24;
+        --border-hairline: rgba(255, 255, 255, 0.09);
+        --border-warm: rgba(255, 77, 45, 0.45);
+        --accent-vermilion: #ff4d2d;
+        --accent-gold: #eab308;
+        --text-ink: #fafaf9;
+        --text-secondary: #a1a1aa;
+        --text-dim: #71717a;
     }
 
+    /* Strip Streamlit Chrome */
     header[data-testid="stHeader"],
     #MainMenu,
     footer,
@@ -41,293 +43,348 @@ st.markdown(
     div[data-testid="stDecoration"],
     div[data-testid="stStatusWidget"] {
         display: none !important;
-        visibility: hidden !important;
     }
 
     html, body, [class*="css"] {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-        background-color: var(--bg-void) !important;
-        color: var(--text-primary);
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        background-color: var(--bg-canvas) !important;
+        color: var(--text-ink);
     }
 
     .stApp {
         background:
-            radial-gradient(circle at 15% 0%, rgba(16, 185, 129, 0.09) 0%, transparent 38%),
-            radial-gradient(circle at 85% 5%, rgba(245, 158, 11, 0.06) 0%, transparent 35%),
-            var(--bg-void) !important;
+            radial-gradient(ellipse 80% 45% at 50% -10%, rgba(255, 77, 45, 0.11), transparent),
+            var(--bg-canvas) !important;
     }
 
     .block-container {
-        padding-top: 1.2rem !important;
-        padding-bottom: 3rem !important;
-        max-width: 1480px !important;
+        max-width: 1340px !important;
+        padding-top: 1.4rem !important;
+        padding-bottom: 4rem !important;
     }
 
-    /* Make Theater Dialog Extra Wide & Sleek */
+    /* Dialog Screening Room */
     div[data-testid="stDialog"] div[role="dialog"] {
-        background: #0d1017 !important;
-        border: 1px solid rgba(16, 185, 129, 0.35) !important;
-        border-radius: 18px !important;
-        max-width: 960px !important;
+        background: #101014 !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-radius: 20px !important;
+        max-width: 980px !important;
         width: 92vw !important;
     }
 
-    /* Masthead */
-    .masthead {
+    /* Editorial Masthead */
+    .nav-shell {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         justify-content: space-between;
-        padding: 0.6rem 0 1.1rem 0;
-        border-bottom: 1px solid var(--border-subtle);
-        margin-bottom: 1.2rem;
+        padding-bottom: 1.1rem;
+        border-bottom: 1px solid var(--border-hairline);
+        margin-bottom: 1.4rem;
     }
-    .brand-lockup {
+    .wordmark {
+        font-family: 'Instrument Serif', Georgia, serif;
+        font-size: 2.35rem;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        color: var(--text-ink);
+        text-decoration: none !important;
+    }
+    .wordmark span {
+        color: var(--accent-vermilion);
+        font-style: italic;
+    }
+    .broadcast-meta {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.74rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
     }
-    .live-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: var(--accent-emerald);
-        box-shadow: 0 0 12px var(--accent-emerald);
-        animation: pulse 2s infinite;
-    }
-    @keyframes pulse {
-        0%, 100% { opacity: 1; transform: scale(1); }
-        50% { opacity: 0.45; transform: scale(0.88); }
-    }
-    .brand-title {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 1.45rem;
-        font-weight: 800;
-        letter-spacing: -0.04em;
-        color: #fff;
-        text-decoration: none;
-    }
-    .brand-sub {
-        font-size: 0.8rem;
-        color: var(--text-muted);
-        background: rgba(255,255,255,0.04);
-        border: 1px solid var(--border-subtle);
-        padding: 3px 10px;
+    .on-air-pill {
+        background: rgba(255, 77, 45, 0.14);
+        color: #ff785e;
+        border: 1px solid rgba(255, 77, 45, 0.35);
+        padding: 3px 9px;
         border-radius: 999px;
-        font-family: 'JetBrains Mono', monospace;
+        font-weight: 600;
     }
 
     /* Search Input */
     div[data-testid="stTextInput"] input {
-        background: var(--bg-surface) !important;
-        border: 1px solid var(--border-subtle) !important;
-        border-radius: 12px !important;
-        color: #fff !important;
-        padding: 0.7rem 1rem !important;
-        font-size: 0.95rem !important;
+        background: var(--bg-elevated) !important;
+        border: 1px solid var(--border-hairline) !important;
+        border-radius: 999px !important;
+        color: var(--text-ink) !important;
+        padding: 0.72rem 1.25rem !important;
+        font-size: 0.94rem !important;
     }
     div[data-testid="stTextInput"] input:focus {
-        border-color: var(--accent-emerald) !important;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
+        border-color: var(--accent-vermilion) !important;
+        box-shadow: 0 0 0 3px rgba(255, 77, 45, 0.16) !important;
     }
 
     /* Vibe Pills */
     div[data-testid="stPills"] button {
-        background: var(--bg-surface) !important;
-        border: 1px solid var(--border-subtle) !important;
-        color: var(--text-muted) !important;
+        background: transparent !important;
+        border: 1px solid var(--border-hairline) !important;
+        color: var(--text-secondary) !important;
         border-radius: 999px !important;
         font-size: 0.82rem !important;
-        font-weight: 600 !important;
-        padding: 0.35rem 0.9rem !important;
+        font-weight: 500 !important;
+        padding: 0.38rem 0.95rem !important;
+        transition: all 0.18s ease !important;
+    }
+    div[data-testid="stPills"] button:hover {
+        border-color: rgba(255,255,255,0.28) !important;
+        color: var(--text-ink) !important;
     }
     div[data-testid="stPills"] button[aria-checked="true"],
     div[data-testid="stPills"] button[kind="pillsActive"] {
-        background: rgba(16, 185, 129, 0.16) !important;
-        border-color: var(--accent-emerald) !important;
-        color: #6ee7b7 !important;
+        background: var(--text-ink) !important;
+        border-color: var(--text-ink) !important;
+        color: #09090b !important;
+        font-weight: 600 !important;
     }
 
-    /* Clickable YouTube-Style Card */
-    .card-link {
+    /* Hero Spotlight Card */
+    .hero-link {
         text-decoration: none !important;
         color: inherit !important;
         display: block;
-        cursor: pointer;
+        margin: 1.1rem 0 2rem 0;
     }
-    .vault-card {
-        background: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px;
+    .hero-stage {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        background: linear-gradient(135deg, #16161c 0%, #101014 100%);
+        border: 1px solid var(--border-hairline);
+        border-radius: 22px;
         overflow: hidden;
-        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-        margin-bottom: 0.55rem;
+        transition: border-color 0.25s ease, transform 0.25s ease;
     }
-    .card-link:hover .vault-card {
-        transform: translateY(-4px);
-        border-color: var(--border-glow);
-        box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.8);
+    .hero-link:hover .hero-stage {
+        border-color: var(--border-warm);
+        transform: translateY(-2px);
+    }
+    .hero-media {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        background: #000;
+        overflow: hidden;
+    }
+    .hero-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.45s ease;
+    }
+    .hero-link:hover .hero-media img {
+        transform: scale(1.03);
+    }
+    .hero-copy {
+        padding: 1.8rem 2rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .kicker {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: var(--accent-vermilion);
+        margin-bottom: 0.65rem;
+    }
+    .hero-headline {
+        font-family: 'Instrument Serif', Georgia, serif;
+        font-size: 2.05rem;
+        line-height: 1.14;
+        color: var(--text-ink);
+        margin-bottom: 0.85rem;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .hero-deck {
+        font-size: 0.9rem;
+        line-height: 1.55;
+        color: var(--text-secondary);
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        margin-bottom: 1.25rem;
+    }
+    .hero-cta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border-hairline);
+    }
+    .watch-pill {
+        background: var(--accent-vermilion);
+        color: #fff;
+        font-weight: 600;
+        font-size: 0.84rem;
+        padding: 0.52rem 1.15rem;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+    /* Section Header */
+    .section-label {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        margin: 0.4rem 0 0.9rem 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    /* Magazine 2-Column Horizontal Card */
+    .ed-link {
+        text-decoration: none !important;
+        color: inherit !important;
+        display: block;
+    }
+    .ed-card {
+        display: grid;
+        grid-template-columns: 235px 1fr;
+        gap: 16px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-hairline);
+        border-radius: 16px;
+        padding: 12px;
+        margin-bottom: 10px;
+        transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+    .ed-link:hover .ed-card {
         background: var(--bg-card-hover);
+        border-color: rgba(255, 255, 255, 0.22);
+        transform: translateY(-2px);
     }
-    .thumb-stage {
+    .ed-thumb {
         position: relative;
         width: 100%;
         aspect-ratio: 16 / 9;
-        background: #050608;
+        border-radius: 10px;
         overflow: hidden;
+        background: #000;
     }
-    .thumb-stage img {
+    .ed-thumb img {
         width: 100%;
         height: 100%;
         object-fit: cover;
         transition: transform 0.35s ease;
     }
-    .card-link:hover .thumb-stage img {
+    .ed-link:hover .ed-thumb img {
         transform: scale(1.05);
     }
-    .play-overlay {
+    .runtime-chip {
         position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(0, 0, 0, 0.28);
-        opacity: 0;
-        transition: opacity 0.2s ease;
+        bottom: 6px;
+        right: 6px;
+        background: rgba(9, 9, 11, 0.86);
+        color: #fafaf9;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.7rem;
+        padding: 2px 6px;
+        border-radius: 5px;
     }
-    .card-link:hover .play-overlay {
-        opacity: 1;
-    }
-    .play-circle {
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        background: rgba(16, 185, 129, 0.94);
-        color: #022c22;
+    .ed-body {
         display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.25rem;
-        font-weight: 800;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-    }
-    .badge-row {
-        position: absolute;
-        top: 10px;
-        left: 10px;
-        right: 10px;
-        display: flex;
+        flex-direction: column;
         justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-        z-index: 2;
+        min-width: 0;
     }
-    .gem-badge {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
+    .ed-title {
+        font-size: 1.02rem;
         font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
-        background: rgba(16, 185, 129, 0.92);
-        color: #022c22;
-    }
-    .outlier-badge {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
-        background: rgba(245, 158, 11, 0.92);
-        color: #271700;
-    }
-    .dur-tag {
-        position: absolute;
-        bottom: 9px;
-        right: 10px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.73rem;
-        font-weight: 700;
-        background: rgba(0, 0, 0, 0.85);
-        border: 1px solid rgba(255,255,255,0.14);
-        color: #f9fafb;
-        padding: 2px 7px;
-        border-radius: 6px;
-        z-index: 2;
-    }
-    .card-body {
-        padding: 13px 14px 12px 14px;
-    }
-    .card-title {
-        font-size: 0.98rem;
-        font-weight: 700;
-        line-height: 1.35;
-        color: #f9fafb;
+        line-height: 1.32;
+        color: var(--text-ink);
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
-        min-height: 2.65rem;
+        margin-bottom: 5px;
+    }
+    .ed-link:hover .ed-title {
+        color: #ff785e;
+    }
+    .ed-excerpt {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
         margin-bottom: 8px;
     }
-    .card-link:hover .card-title {
-        color: #6ee7b7;
-    }
-    .card-pitch {
-        font-size: 0.79rem;
-        color: #9ca3af;
-        line-height: 1.42;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        min-height: 2.24rem;
-        margin-bottom: 10px;
-    }
-    .channel-strip {
+    .ed-footer {
         display: flex;
         align-items: center;
-        gap: 9px;
-        padding-top: 9px;
-        border-top: 1px solid rgba(255,255,255,0.06);
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.75rem;
+        color: var(--text-dim);
     }
-    .channel-avatar {
-        width: 26px;
-        height: 26px;
+    .creator-pill {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--text-secondary);
+        font-weight: 500;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .creator-pill img {
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
         object-fit: cover;
-        border: 1px solid rgba(255,255,255,0.15);
-        flex-shrink: 0;
     }
-    .channel-info {
-        font-size: 0.78rem;
-        line-height: 1.3;
-        color: #d1d5db;
-        overflow: hidden;
-        text-overflow: ellipsis;
+    .signal-tag {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.7rem;
+        color: #fbbf24;
         white-space: nowrap;
     }
-    .channel-stats {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.71rem;
-        color: #6b7280;
-    }
 
-    /* Action Buttons */
+    /* Subtle Utility Buttons */
     div[data-testid="stButton"] button,
-    div[data-testid="stLinkButton"] a {
-        background: var(--bg-surface) !important;
-        border: 1px solid var(--border-subtle) !important;
-        color: #e5e7eb !important;
-        border-radius: 10px !important;
+    div[data-testid="stLinkButton"] a,
+    div[data-testid="stPopover"] button {
+        background: var(--bg-elevated) !important;
+        border: 1px solid var(--border-hairline) !important;
+        color: var(--text-secondary) !important;
+        border-radius: 999px !important;
         font-size: 0.8rem !important;
-        font-weight: 600 !important;
-        padding: 0.4rem 0.6rem !important;
+        font-weight: 500 !important;
+        padding: 0.42rem 0.9rem !important;
         transition: all 0.16s ease !important;
     }
     div[data-testid="stButton"] button:hover,
-    div[data-testid="stLinkButton"] a:hover {
-        border-color: var(--accent-emerald) !important;
-        color: #6ee7b7 !important;
-        background: rgba(16, 185, 129, 0.08) !important;
+    div[data-testid="stLinkButton"] a:hover,
+    div[data-testid="stPopover"] button:hover {
+        border-color: rgba(255, 255, 255, 0.28) !important;
+        color: var(--text-ink) !important;
+    }
+
+    @media (max-width: 860px) {
+        .hero-stage { grid-template-columns: 1fr; }
+        .ed-card { grid-template-columns: 1fr; }
     }
     </style>
     """,
@@ -377,7 +434,7 @@ def load_search_engine():
 
 df, vectorizer, tfidf_matrix = load_search_engine()
 
-# --- Session State & URL Query Params ---
+# --- Session State & Query Params ---
 if "page" not in st.session_state:
     st.session_state.page = int(st.query_params.get("p", 1))
 if "seed_video_id" not in st.session_state:
@@ -385,7 +442,6 @@ if "seed_video_id" not in st.session_state:
 if "watchlist" not in st.session_state:
     st.session_state.watchlist = []
 
-# Sync URL query param (?watch=VIDEO_ID) when user taps any card thumbnail/title
 url_watch_id = st.query_params.get("watch", None)
 
 
@@ -394,21 +450,20 @@ def clear_watch_param():
         del st.query_params["watch"]
 
 
-# --- Instant Cinema Theater Modal (Opens Right Over Current Scroll Position) ---
+# --- Screening Room Modal ---
 @st.dialog("DEAD AIR // SCREENING ROOM", width="large", on_dismiss=clear_watch_param)
 def open_theater_modal(video_id: str):
     match = df[df["video_id"] == video_id]
     if match.empty:
-        st.warning("Episode not found in current vault index.")
+        st.warning("Episode not found in vault index.")
         return
 
     prow = match.iloc[0]
     yt_url = f"https://www.youtube.com/watch?v={video_id}"
 
-    # Autoplay embedded YouTube iframe so tapping a card starts playback immediately
     st.markdown(
         f"""
-        <div style="position:relative; width:100%; aspect-ratio:16/9; border-radius:12px; overflow:hidden; background:#000; margin-bottom:14px;">
+        <div style="position:relative; width:100%; aspect-ratio:16/9; border-radius:14px; overflow:hidden; background:#000; margin-bottom:16px;">
             <iframe
                 src="https://www.youtube.com/embed/{video_id}?autoplay=1&rel=0"
                 style="position:absolute; inset:0; width:100%; height:100%; border:0;"
@@ -420,27 +475,30 @@ def open_theater_modal(video_id: str):
         unsafe_allow_html=True,
     )
 
-    st.markdown(f"### {prow['title']}")
+    st.markdown(
+        f"<div style='font-family:Instrument Serif,serif; font-size:1.85rem; line-height:1.18; margin-bottom:6px;'>{html.escape(prow['title'])}</div>",
+        unsafe_allow_html=True,
+    )
     st.caption(
-        f"**{prow['channel_title']}** ({format_views(prow['channel_subs'])} subs) • "
-        f"{format_views(prow['views'])} views (median {format_views(prow['channel_median_views'])}) • "
-        f"⚡ {prow['outlier_ratio']}x breakout • 💎 {prow['like_ratio']}% like score"
+        f"**{prow['channel_title']}** • {format_views(prow['views'])} views "
+        f"(channel median {format_views(prow['channel_median_views'])}) • "
+        f"{prow['outlier_ratio']}x breakout • {prow['like_ratio']}% approval"
     )
     if prow.get("pitch"):
         st.write(prow["pitch"])
 
-    m1, m2, m3 = st.columns([1.4, 1.4, 1.0], gap="small")
+    m1, m2, m3 = st.columns([1.3, 1.3, 1.0], gap="small")
     with m1:
-        st.link_button("↗ Open on YouTube", yt_url, use_container_width=True)
+        st.link_button("↗ Watch on YouTube", yt_url, use_container_width=True)
     with m2:
-        if st.button("✨ More Like This", key=f"modal_sim_{video_id}", use_container_width=True):
+        if st.button("✦ Tune Feed Like This", key=f"modal_sim_{video_id}", use_container_width=True):
             clear_watch_param()
             st.session_state.seed_video_id = video_id
             st.session_state.page = 1
             st.rerun()
     with m3:
         is_saved = video_id in st.session_state.watchlist
-        if st.button("✓ Saved" if is_saved else "+ Save", key=f"modal_save_{video_id}", use_container_width=True):
+        if st.button("✓ In Queue" if is_saved else "+ Queue", key=f"modal_save_{video_id}", use_container_width=True):
             if is_saved:
                 st.session_state.watchlist.remove(video_id)
             else:
@@ -451,84 +509,85 @@ def open_theater_modal(video_id: str):
 if url_watch_id:
     open_theater_modal(url_watch_id)
 
-# --- Masthead Bar ---
+# --- Editorial Masthead ---
 st.markdown(
     f"""
-    <div class="masthead">
-        <div class="brand-lockup">
-            <div class="live-dot"></div>
-            <a class="brand-title" href="?" target="_self">DEAD AIR // VAULT</a>
-            <div class="brand-sub">{len(df):,} GEMS • {df['channel_id'].nunique():,} CREATORS</div>
+    <div class="nav-shell">
+        <a class="wordmark" href="?" target="_self">Dead <span>Air.</span></a>
+        <div class="broadcast-meta">
+            <span class="on-air-pill">● ON AIR</span>
+            <span>{len(df):,} TAPES ARCHIVED</span>
+            <span>•</span>
+            <span>{df['channel_id'].nunique():,} INDEPENDENT CREATORS</span>
         </div>
-        <div class="brand-sub">TAP ANY THUMBNAIL TO SCREEN</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# --- Search, Surprise & Filter Popover Bar ---
-s1, s2, s3, s4 = st.columns([4.2, 1.1, 1.1, 1.0], gap="small")
-with s1:
+# --- Clean Pill Search & Floating Popover Controls ---
+c_search, c_tune, c_rand, c_queue = st.columns([4.4, 1.0, 1.0, 1.0], gap="small")
+with c_search:
     search_query = st.text_input(
-        "Search Vault",
+        "Search",
         value=st.query_params.get("q", ""),
-        placeholder="Search forgotten history, distributed systems, cold war, film essays, architecture...",
+        placeholder="Search essays, forgotten history, architecture, cinema, deep tech...",
         label_visibility="collapsed",
-        key="main_search_input",
+        key="editorial_search",
     )
-with s2:
-    if st.button("🎲 Surprise", use_container_width=True):
-        pick = df.head(min(350, len(df))).sample(1).iloc[0]
+with c_tune:
+    with st.popover("Filters", use_container_width=True):
+        visibility_mode = st.radio(
+            "Audience Scale",
+            ["All Underrated", "Underground (< 50K views)", "Sleepers (< 250K views)"],
+        )
+        min_duration = st.slider("Minimum Runtime (min)", 5, 90, 12)
+        topic_weight = st.slider("Topic Precision", 0.2, 1.0, 0.72)
+with c_rand:
+    if st.button("Random Tape", use_container_width=True):
+        pick = df.head(min(300, len(df))).sample(1).iloc[0]
         st.query_params["watch"] = pick["video_id"]
         st.rerun()
-with s3:
-    with st.popover("🎛️ Tune Feed", use_container_width=True):
-        visibility_mode = st.radio(
-            "Visibility Tier",
-            ["All Gems", "True Underground (< 50K)", "Mid-Size Sleepers (< 250K)"],
-        )
-        min_duration = st.slider("Min Length (mins)", 5, 90, 10)
-        topic_weight = st.slider("Topic Strictness", 0.2, 1.0, 0.72)
-with s4:
-    with st.popover(f"🔖 Saved ({len(st.session_state.watchlist)})", use_container_width=True):
+with c_queue:
+    with st.popover(f"Queue ({len(st.session_state.watchlist)})", use_container_width=True):
         if not st.session_state.watchlist:
-            st.caption("Click **+ Save** on any video to queue it here.")
+            st.caption("Save episodes from any screening modal to build your late-night queue.")
         else:
             saved_df = df[df["video_id"].isin(st.session_state.watchlist)]
             for _, srow in saved_df.iterrows():
-                st.markdown(f"**[{srow['title'][:48]}...](?watch={srow['video_id']})**")
+                st.markdown(f"**[{srow['title'][:46]}...](?watch={srow['video_id']})**")
                 st.caption(f"{srow['channel_title']} • {format_duration(srow['duration_min'])}")
-            if st.button("Clear Saved", use_container_width=True):
+            if st.button("Clear Queue", use_container_width=True):
                 st.session_state.watchlist = []
                 st.rerun()
 
-# --- Category Pills ---
+# --- Curated Channels / Mood Strip ---
 VIBES = {
-    "🔥 Top Gems": "",
-    "🧠 Science & Math": "science math physics quantum",
-    "🏛️ Forgotten History": "history war ancient empire forgotten",
-    "💻 Systems & Code": "programming software engineering computer systems",
-    "🎬 Cinema & Media": "cinema film movie analysis director",
-    "🎮 Game Design": "game design retrospective mechanics",
-    "🚀 Space & Cosmos": "space nasa rocket astronomy",
-    "🎙️ Deep Podcasts": "podcast interview conversation episode",
-    "🪦 Dormant Vault (1y+)": "__DORMANT__",
+    "Featured": "",
+    "Science & Math": "science math physics quantum",
+    "Forgotten History": "history war ancient empire forgotten",
+    "Systems & Code": "programming software engineering computer systems",
+    "Cinema & Media": "cinema film movie analysis director",
+    "Game Design": "game design retrospective mechanics",
+    "Space & Cosmos": "space nasa rocket astronomy",
+    "Long Podcasts": "podcast interview conversation episode",
+    "Silent Channels (1y+)": "__DORMANT__",
 }
 
 selected_vibe = st.pills(
-    "Vibe",
+    "Channel",
     options=list(VIBES.keys()),
-    default="🔥 Top Gems",
+    default="Featured",
     label_visibility="collapsed",
 )
 vibe_query = VIBES.get(selected_vibe, "") if selected_vibe else ""
 
-# --- Ranking & Recommendation Engine ---
+# --- Ranking Logic ---
 ranked = df[df["duration_min"] >= min_duration].copy()
 
-if visibility_mode == "True Underground (< 50K)":
+if visibility_mode == "Underground (< 50K views)":
     ranked = ranked[ranked["views"] < 50_000]
-elif visibility_mode == "Mid-Size Sleepers (< 250K)":
+elif visibility_mode == "Sleepers (< 250K views)":
     ranked = ranked[ranked["views"] < 250_000]
 
 active_query = search_query.strip() or vibe_query
@@ -547,11 +606,11 @@ elif st.session_state.seed_video_id and not search_query.strip():
         ranked["feed_score"] = (ranked["relevance"] ** topic_weight) * (0.35 + 0.65 * norm_gem)
         ranked = ranked.sort_values("feed_score", ascending=False)
 
-        banner_c1, banner_c2 = st.columns([5, 1])
-        with banner_c1:
-            st.info(f"Leaning feed toward episodes like **{seed_row['title']}** ({seed_row['channel_title']})", icon="✨")
-        with banner_c2:
-            if st.button("Reset Similarity", use_container_width=True):
+        b1, b2 = st.columns([5, 1])
+        with b1:
+            st.info(f"Tuned to episodes resonant with **{seed_row['title']}** ({seed_row['channel_title']})")
+        with b2:
+            if st.button("Reset", use_container_width=True):
                 st.session_state.seed_video_id = None
                 if "seed" in st.query_params:
                     del st.query_params["seed"]
@@ -577,55 +636,97 @@ elif active_query:
 else:
     ranked = ranked.sort_values("gem_score", ascending=False)
 
-# --- 3-Column Tappable YouTube Grid ---
-PAGE_SIZE = 18
-total_pages = max(1, (len(ranked) + PAGE_SIZE - 1) // PAGE_SIZE)
+
+def make_watch_href(video_id: str) -> str:
+    params = {"watch": video_id, "p": str(st.session_state.page)}
+    if search_query.strip():
+        params["q"] = search_query.strip()
+    if st.session_state.seed_video_id:
+        params["seed"] = st.session_state.seed_video_id
+    return "?" + urllib.parse.urlencode(params)
+
+
+# --- Hero Broadcast Feature (Shown on Page 1) ---
+PAGE_SIZE = 16
+if st.session_state.page == 1 and len(ranked) > 0:
+    hero = ranked.iloc[0]
+    hero_href = make_watch_href(hero["video_id"])
+    hero_avatar = hero.get("channel_avatar") or "https://www.gstatic.com/youtube/img/creator/no_profile_image.png"
+    st.markdown(
+        f"""
+        <a class="hero-link" href="{hero_href}" target="_self">
+            <div class="hero-stage">
+                <div class="hero-media">
+                    <img src="{hero['thumbnail']}" />
+                </div>
+                <div class="hero-copy">
+                    <div>
+                        <div class="kicker">FEATURED BROADCAST • {hero['outlier_ratio']}X CHANNEL OUTLIER • {format_duration(hero['duration_min'])}</div>
+                        <div class="hero-headline">{html.escape(str(hero['title']))}</div>
+                        <div class="hero-deck">{html.escape(str(hero['pitch'] or 'An exceptional deep-dive episode selected by Bayesian audience reception.'))}</div>
+                    </div>
+                    <div class="hero-cta-row">
+                        <div class="creator-pill">
+                            <img src="{hero_avatar}" />
+                            <span>{html.escape(str(hero['channel_title']))} • {format_views(hero['views'])} views</span>
+                        </div>
+                        <span class="watch-pill">▶ Screen Now</span>
+                    </div>
+                </div>
+            </div>
+        </a>
+        """,
+        unsafe_allow_html=True,
+    )
+    grid_source = ranked.iloc[1:]
+else:
+    grid_source = ranked
+
+# --- 2-Column Magazine Feed ---
+total_pages = max(1, (len(grid_source) + PAGE_SIZE - 1) // PAGE_SIZE)
 st.session_state.page = min(st.session_state.page, total_pages)
 start_idx = (st.session_state.page - 1) * PAGE_SIZE
-page_df = ranked.iloc[start_idx : start_idx + PAGE_SIZE]
+page_df = grid_source.iloc[start_idx : start_idx + PAGE_SIZE]
 
-cols = st.columns(3, gap="medium")
+st.markdown(
+    f"""
+    <div class="section-label">
+        <span>CURATED PROGRAMMING</span>
+        <span>SHOWING {len(page_df)} OF {len(ranked):,} EPISODES</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-for i, (_, row) in enumerate(page_df.iterrows()):
+left_col, right_col = st.columns(2, gap="medium")
+
+for idx, (_, row) in enumerate(page_df.iterrows()):
     vid = row["video_id"]
-    safe_title = html.escape(str(row["title"]))
-    safe_channel = html.escape(str(row["channel_title"]))
-    safe_pitch = html.escape(str(row["pitch"] or "Deep-dive long-form episode."))
+    href = make_watch_href(vid)
     avatar = row.get("channel_avatar") or "https://www.gstatic.com/youtube/img/creator/no_profile_image.png"
-    silent_str = f" • 🪦 {round(row['days_channel_silent'] / 365, 1)}y silent" if row["days_channel_silent"] >= 365 else ""
+    silent_note = f" • {round(row['days_channel_silent'] / 365, 1)}y silent" if row["days_channel_silent"] >= 365 else ""
 
-    # Preserve current page/query in link so opening & closing modal keeps your exact feed spot
-    link_params = {"watch": vid, "p": str(st.session_state.page)}
-    if search_query.strip():
-        link_params["q"] = search_query.strip()
-    if st.session_state.seed_video_id:
-        link_params["seed"] = st.session_state.seed_video_id
-    card_href = "?" + urllib.parse.urlencode(link_params)
-
-    with cols[i % 3]:
-        # Entire card (thumbnail + play overlay + title + channel info) is directly clickable like YouTube
+    target_col = left_col if idx % 2 == 0 else right_col
+    with target_col:
         st.markdown(
             f"""
-            <a class="card-link" href="{card_href}" target="_self">
-                <div class="vault-card">
-                    <div class="thumb-stage">
+            <a class="ed-link" href="{href}" target="_self">
+                <div class="ed-card">
+                    <div class="ed-thumb">
                         <img src="{row['thumbnail']}" loading="lazy" />
-                        <div class="play-overlay"><div class="play-circle">▶</div></div>
-                        <div class="badge-row">
-                            <span class="outlier-badge">⚡ {row['outlier_ratio']}x AVG</span>
-                            <span class="gem-badge">💎 {row['like_ratio']}%</span>
-                        </div>
-                        <div class="dur-tag">{format_duration(row['duration_min'])}</div>
+                        <span class="runtime-chip">{format_duration(row['duration_min'])}</span>
                     </div>
-                    <div class="card-body">
-                        <div class="card-title" title="{safe_title}">{safe_title}</div>
-                        <div class="card-pitch">{safe_pitch}</div>
-                        <div class="channel-strip">
-                            <img class="channel-avatar" src="{avatar}" loading="lazy" />
-                            <div style="overflow:hidden;">
-                                <div class="channel-info"><b>{safe_channel}</b></div>
-                                <div class="channel-stats">{format_views(row['views'])} views (med {format_views(row['channel_median_views'])}) • {row['release_year']}{silent_str}</div>
+                    <div class="ed-body">
+                        <div>
+                            <div class="ed-title">{html.escape(str(row['title']))}</div>
+                            <div class="ed-excerpt">{html.escape(str(row['pitch'] or 'Long-form independent broadcast.'))}</div>
+                        </div>
+                        <div class="ed-footer">
+                            <div class="creator-pill">
+                                <img src="{avatar}" loading="lazy" />
+                                <span>{html.escape(str(row['channel_title']))} • {format_views(row['views'])}</span>
                             </div>
+                            <span class="signal-tag">{row['outlier_ratio']}x • {row['like_ratio']}%{silent_note}</span>
                         </div>
                     </div>
                 </div>
@@ -634,40 +735,22 @@ for i, (_, row) in enumerate(page_df.iterrows()):
             unsafe_allow_html=True,
         )
 
-        a1, a2, a3 = st.columns([1.2, 1.3, 0.9], gap="small")
-        with a1:
-            st.link_button("↗ YouTube", f"https://www.youtube.com/watch?v={vid}", use_container_width=True)
-        with a2:
-            if st.button("✨ Similar", key=f"sim_{vid}", use_container_width=True):
-                clear_watch_param()
-                st.session_state.seed_video_id = vid
-                st.session_state.page = 1
-                st.rerun()
-        with a3:
-            is_saved = vid in st.session_state.watchlist
-            if st.button("✓" if is_saved else "+ Save", key=f"save_{vid}", use_container_width=True):
-                if is_saved:
-                    st.session_state.watchlist.remove(vid)
-                else:
-                    st.session_state.watchlist.append(vid)
-                st.rerun()
-
-# --- Footer Pagination ---
+# --- Minimalist Pagination ---
 st.markdown("<br/>", unsafe_allow_html=True)
 p1, p2, p3 = st.columns([1, 2, 1])
 with p1:
-    if st.button("← Prev", disabled=(st.session_state.page <= 1), use_container_width=True):
+    if st.button("← Earlier", disabled=(st.session_state.page <= 1), use_container_width=True):
         clear_watch_param()
         st.session_state.page -= 1
         st.rerun()
 with p2:
     st.markdown(
-        f"<div style='text-align:center; padding-top:6px; font-family:JetBrains Mono,monospace; font-size:0.82rem; color:#9ca3af;'>"
-        f"PAGE {st.session_state.page} / {total_pages} • {len(ranked):,} INDEXED EPISODES</div>",
+        f"<div style='text-align:center; padding-top:7px; font-family:IBM Plex Mono,monospace; font-size:0.76rem; color:#71717a;'>"
+        f"REEL {st.session_state.page} OF {total_pages}</div>",
         unsafe_allow_html=True,
     )
 with p3:
-    if st.button("Next →", disabled=(st.session_state.page >= total_pages), use_container_width=True):
+    if st.button("More Tapes →", disabled=(st.session_state.page >= total_pages), use_container_width=True):
         clear_watch_param()
         st.session_state.page += 1
         st.rerun()
