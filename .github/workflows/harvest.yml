@@ -1,0 +1,36 @@
+name: Populate Video Vault
+
+on:
+  workflow_dispatch:     # Lets you click "Run workflow" manually anytime
+  schedule:
+    - cron: "0 6 * * *" # Automatically runs once a day at 06:00 UTC
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run harvester
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python harvester.py
+
+      - name: Commit episodes.parquet and channels.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add episodes.parquet channels.json
+          git diff --staged --quiet || git commit -m "Populate video vault"
+          git push
