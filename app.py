@@ -1,4 +1,5 @@
 import os
+import re
 import html
 import urllib.parse
 import duckdb
@@ -109,8 +110,16 @@ st.markdown(
         border-radius: 999px;
         font-weight: 600;
     }
+    .mn-active-pill {
+        background: linear-gradient(90deg, rgba(218, 32, 50, 0.22), rgba(0, 102, 179, 0.22));
+        color: #fde047;
+        border: 1px solid rgba(250, 204, 21, 0.45);
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-weight: 600;
+    }
 
-    /* Guide Cards Inside Onboarding Modal */
+    /* Guide Cards */
     .guide-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -411,6 +420,15 @@ st.markdown(
         color: var(--text-ink) !important;
     }
 
+    /* Highlighted Distinct Mongolia Button */
+    div[data-testid="stButton"] button[kind="primary"] {
+        background: linear-gradient(90deg, #b91c1c 0%, #1d4ed8 100%) !important;
+        border: 1px solid rgba(250, 204, 21, 0.75) !important;
+        color: #fef08a !important;
+        font-weight: 700 !important;
+        box-shadow: 0 0 18px rgba(220, 38, 38, 0.35) !important;
+    }
+
     @media (max-width: 860px) {
         .hero-stage { grid-template-columns: 1fr; }
         .ed-card { grid-template-columns: 1fr; }
@@ -422,6 +440,10 @@ st.markdown(
 )
 
 PARQUET_PATH = "episodes.parquet"
+MN_PATTERN = re.compile(
+    r"([ӨөҮү]|[А-Яа-яЁё]{2,}\s+[А-Яа-яЁё]{2,}|mongol|ulaanbaatar|\bmgl\b|\bub\b|монгол|улаанбаатар)",
+    re.IGNORECASE,
+)
 
 
 def format_views(n: int) -> str:
@@ -446,6 +468,18 @@ def load_search_engine():
         st.stop()
 
     df = duckdb.sql(f"SELECT * FROM '{PARQUET_PATH}'").df()
+
+    combined_text = (
+        df["title"].fillna("")
+        + " "
+        + df["channel_title"].fillna("")
+        + " "
+        + df["tags"].fillna("")
+        + " "
+        + df["pitch"].fillna("")
+    )
+    df["is_mongolian"] = combined_text.apply(lambda t: bool(MN_PATTERN.search(t)))
+
     corpus = (
         (df["title"].fillna("") + " ") * 3
         + (df["tags"].fillna("") + " ") * 2
@@ -453,10 +487,10 @@ def load_search_engine():
     ).tolist()
 
     vectorizer = TfidfVectorizer(
-        stop_words="english",
-        max_features=25_000,
+        max_features=30_000,
         ngram_range=(1, 2),
         sublinear_tf=True,
+        token_pattern=r"(?u)\b\w+\b",
     )
     tfidf_matrix = vectorizer.fit_transform(corpus)
     return df, vectorizer, tfidf_matrix
@@ -473,6 +507,8 @@ if "watchlist" not in st.session_state:
     st.session_state.watchlist = []
 if "seen_welcome" not in st.session_state:
     st.session_state.seen_welcome = False
+if "mongolia_only" not in st.session_state:
+    st.session_state.mongolia_only = st.query_params.get("mn", "0") == "1"
 
 url_watch_id = st.query_params.get("watch", None)
 
@@ -513,10 +549,10 @@ def open_guide_modal():
                 </div>
             </div>
             <div class="guide-box">
-                <div class="guide-tag">🎛️ 3. How to Explore</div>
-                <div class="guide-heading">Tap, Tune & Queue</div>
+                <div class="guide-tag">🇲🇳 3. Regional & Vibe Filters</div>
+                <div class="guide-heading">Mongolia Mode & Tuning</div>
                 <div class="guide-text">
-                    <b>Tap any card</b> to screen it instantly, click <b>✦ Tune Feed Like This</b> inside the player to find similar vibes, or browse <b>Silent Channels (1y+)</b> for abandoned gems.
+                    Toggle <b>🇲🇳 Mongolia</b> in the top bar for Mongolian podcasts, comedy & docs, tap any card to screen it, or click <b>✦ Tune Feed Like This</b> inside the player.
                 </div>
             </div>
         </div>
@@ -584,11 +620,17 @@ def open_theater_modal(video_id: str):
             st.rerun()
 
 
-# Show video modal if ?watch= is active; otherwise show first-visit guide once per session
 if url_watch_id:
     open_theater_modal(url_watch_id)
 elif not st.session_state.seen_welcome:
     open_guide_modal()
+
+mn_count = int(df["is_mongolian"].sum())
+mode_badge = (
+    f'<span class="mn-active-pill">🇲🇳 MONGOLIA VAULT ({mn_count:,})</span>'
+    if st.session_state.mongolia_only
+    else '<span class="on-air-pill">● ON AIR</span>'
+)
 
 # --- Editorial Masthead ---
 st.markdown(
@@ -596,7 +638,7 @@ st.markdown(
     <div class="nav-shell">
         <a class="wordmark" href="?" target="_self">Dead <span>Air.</span></a>
         <div class="broadcast-meta">
-            <span class="on-air-pill">● ON AIR</span>
+            {mode_badge}
             <span>{len(df):,} TAPES ARCHIVED</span>
             <span>•</span>
             <span>{df['channel_id'].nunique():,} INDEPENDENT CREATORS</span>
@@ -606,27 +648,44 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- Search, Filters, Random, Queue & Guide Bar ---
-c_search, c_tune, c_rand, c_queue, c_help = st.columns([4.1, 0.95, 1.05, 0.95, 1.05], gap="small")
+# --- Search, Distinct Mongolia Toggle, Filters, Random, Queue & Guide Bar ---
+c_search, c_mn, c_tune, c_rand, c_queue, c_help = st.columns([3.5, 1.15, 0.85, 0.95, 0.85, 0.95], gap="small")
 with c_search:
     search_query = st.text_input(
         "Search",
         value=st.query_params.get("q", ""),
-        placeholder="Search essays, forgotten history, architecture, cinema, deep tech...",
+        placeholder="Search essays, forgotten history, architecture, cinema, монгол подкаст...",
         label_visibility="collapsed",
         key="editorial_search",
     )
+with c_mn:
+    mn_label = f"🇲🇳 Mongolia ({mn_count})" if not st.session_state.mongolia_only else "🇲🇳 Mongolia ✓"
+    if st.button(
+        mn_label,
+        type="primary" if st.session_state.mongolia_only else "secondary",
+        use_container_width=True,
+        help="Toggle Mongolia-only podcasts, comedy, culture & documentaries",
+    ):
+        clear_watch_param()
+        st.session_state.mongolia_only = not st.session_state.mongolia_only
+        st.session_state.page = 1
+        if st.session_state.mongolia_only:
+            st.query_params["mn"] = "1"
+        elif "mn" in st.query_params:
+            del st.query_params["mn"]
+        st.rerun()
 with c_tune:
     with st.popover("Filters", use_container_width=True):
         visibility_mode = st.radio(
             "Audience Scale",
             ["All Underrated", "Underground (< 50K views)", "Sleepers (< 250K views)"],
         )
-        min_duration = st.slider("Minimum Runtime (min)", 5, 90, 12)
+        min_duration = st.slider("Minimum Runtime (min)", 5, 90, 10)
         topic_weight = st.slider("Topic Precision", 0.2, 1.0, 0.72)
 with c_rand:
     if st.button("Random Tape", use_container_width=True):
-        pick = df.head(min(300, len(df))).sample(1).iloc[0]
+        pool = df[df["is_mongolian"]] if st.session_state.mongolia_only and mn_count > 0 else df
+        pick = pool.head(min(300, len(pool))).sample(1).iloc[0]
         st.query_params["watch"] = pick["video_id"]
         st.rerun()
 with c_queue:
@@ -642,32 +701,50 @@ with c_queue:
                 st.session_state.watchlist = []
                 st.rerun()
 with c_help:
-    if st.button("? How It Works", use_container_width=True):
+    if st.button("? Guide", use_container_width=True):
         open_guide_modal()
 
-# --- Curated Channels / Mood Strip ---
-VIBES = {
-    "Featured": "",
-    "Science & Math": "science math physics quantum",
-    "Forgotten History": "history war ancient empire forgotten",
-    "Systems & Code": "programming software engineering computer systems",
-    "Cinema & Media": "cinema film movie analysis director",
-    "Game Design": "game design retrospective mechanics",
-    "Space & Cosmos": "space nasa rocket astronomy",
-    "Long Podcasts": "podcast interview conversation episode",
-    "Silent Channels (1y+)": "__DORMANT__",
-}
+# --- Context-Aware Category Pills ---
+if st.session_state.mongolia_only:
+    VIBES = {
+        "🇲🇳 All Mongolia": "",
+        "🎙️ Podcasts & Talks": "подкаст ярилцлага дугаар podcast interview",
+        "😂 Comedy & Culture": "комеди хошин залуус энтертайнмент comedy",
+        "💼 Business & Tech": "бизнес стартап технологи санхүү хөрөнгө business tech",
+        "🎵 Music & Cinema": "хөгжим реп кино уран бүтээлч дуу music film",
+        "🕵️ Crime & Psychology": "гэмт хэрэг нууц сэтгэл зүй crime psychology",
+        "🥊 Sports & Esports": "бөх спорт тулаан esports mma",
+        "🏛️ History & Society": "түүх нийгэм улс төр соёл history",
+        "🪦 Silent Channels (1y+)": "__DORMANT__",
+    }
+    default_vibe = "🇲🇳 All Mongolia"
+else:
+    VIBES = {
+        "Featured": "",
+        "Science & Math": "science math physics quantum",
+        "Forgotten History": "history war ancient empire forgotten",
+        "Systems & Code": "programming software engineering computer systems",
+        "Cinema & Media": "cinema film movie analysis director",
+        "Game Design": "game design retrospective mechanics",
+        "Space & Cosmos": "space nasa rocket astronomy",
+        "Long Podcasts": "podcast interview conversation episode",
+        "Silent Channels (1y+)": "__DORMANT__",
+    }
+    default_vibe = "Featured"
 
 selected_vibe = st.pills(
     "Channel",
     options=list(VIBES.keys()),
-    default="Featured",
+    default=default_vibe,
     label_visibility="collapsed",
 )
 vibe_query = VIBES.get(selected_vibe, "") if selected_vibe else ""
 
 # --- Ranking Logic ---
 ranked = df[df["duration_min"] >= min_duration].copy()
+
+if st.session_state.mongolia_only:
+    ranked = ranked[ranked["is_mongolian"]]
 
 if visibility_mode == "Underground (< 50K views)":
     ranked = ranked[ranked["views"] < 50_000]
@@ -723,6 +800,8 @@ else:
 
 def make_watch_href(video_id: str) -> str:
     params = {"watch": video_id, "p": str(st.session_state.page)}
+    if st.session_state.mongolia_only:
+        params["mn"] = "1"
     if search_query.strip():
         params["q"] = search_query.strip()
     if st.session_state.seed_video_id:
@@ -730,12 +809,17 @@ def make_watch_href(video_id: str) -> str:
     return "?" + urllib.parse.urlencode(params)
 
 
+if ranked.empty:
+    st.warning("No Mongolian videos indexed yet—run the GitHub Action harvester once after updating `harvester.py` to populate Mongolian channels!")
+    st.stop()
+
 # --- Hero Broadcast Feature (Page 1) ---
 PAGE_SIZE = 16
 if st.session_state.page == 1 and len(ranked) > 0:
     hero = ranked.iloc[0]
     hero_href = make_watch_href(hero["video_id"])
     hero_avatar = hero.get("channel_avatar") or "https://www.gstatic.com/youtube/img/creator/no_profile_image.png"
+    hero_prefix = "🇲🇳 MONGOLIA FEATURED" if st.session_state.mongolia_only else "FEATURED BROADCAST"
     st.markdown(
         f"""
         <a class="hero-link" href="{hero_href}" target="_self">
@@ -745,7 +829,7 @@ if st.session_state.page == 1 and len(ranked) > 0:
                 </div>
                 <div class="hero-copy">
                     <div>
-                        <div class="kicker">FEATURED BROADCAST • {hero['outlier_ratio']}X USUAL CHANNEL VIEWS • {format_duration(hero['duration_min'])}</div>
+                        <div class="kicker">{hero_prefix} • {hero['outlier_ratio']}X USUAL CHANNEL VIEWS • {format_duration(hero['duration_min'])}</div>
                         <div class="hero-headline">{html.escape(str(hero['title']))}</div>
                         <div class="hero-deck">{html.escape(str(hero['pitch'] or 'An exceptional deep-dive episode selected by Bayesian audience reception.'))}</div>
                     </div>
@@ -772,10 +856,11 @@ st.session_state.page = min(st.session_state.page, total_pages)
 start_idx = (st.session_state.page - 1) * PAGE_SIZE
 page_df = grid_source.iloc[start_idx : start_idx + PAGE_SIZE]
 
+scope_label = "🇲🇳 MONGOLIAN PROGRAMMING" if st.session_state.mongolia_only else "CURATED PROGRAMMING"
 st.markdown(
     f"""
     <div class="section-label">
-        <span>CURATED PROGRAMMING</span>
+        <span>{scope_label}</span>
         <span>SHOWING {len(page_df)} OF {len(ranked):,} EPISODES</span>
     </div>
     """,
