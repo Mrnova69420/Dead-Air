@@ -14,10 +14,14 @@ BASE_URL = "https://www.googleapis.com/youtube/v3"
 CHANNELS_DB = "channels.json"
 EPISODES_DB = "episodes.parquet"
 
-MAX_UNITS_PER_RUN = 2200
-MAX_SEARCH_CALLS_PER_RUN = 12
+# 2026 YouTube Data API v3 Granular Quota Budgets:
+# - search.list has its own 100 calls/day bucket (1 call per search, separate from the 10,000 pool)
+# - channels.list, playlistItems.list, and videos.list share the 10,000 units/day pool (1 unit per call)
+MAX_READ_UNITS_PER_RUN = 2200
+MAX_SEARCH_CALLS_PER_RUN = 18
 QUOTA_EXHAUSTED = False
-UNITS_USED = 0
+SEARCH_QUOTA_EXHAUSTED = False
+READ_UNITS_USED = 0
 SEARCH_CALLS_USED = 0
 
 STARTER_CHANNELS = [
@@ -162,19 +166,22 @@ def is_authentic_mongolian(text: str, country: str = "") -> bool:
     return mn_s >= 4 and mn_s > (for_s * 2)
 
 
-def yt_get(endpoint: str, params: dict, unit_cost: int = 1) -> dict | None:
-    global UNITS_USED, SEARCH_CALLS_USED, QUOTA_EXHAUSTED
+def yt_get(endpoint: str, params: dict) -> dict | None:
+    global READ_UNITS_USED, SEARCH_CALLS_USED, QUOTA_EXHAUSTED, SEARCH_QUOTA_EXHAUSTED
 
-    if QUOTA_EXHAUSTED or (UNITS_USED + unit_cost) > MAX_UNITS_PER_RUN:
-        return None
-    if endpoint == "search" and SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
-        return None
+    if endpoint == "search":
+        if SEARCH_QUOTA_EXHAUSTED or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
+            return None
+    else:
+        if QUOTA_EXHAUSTED or (READ_UNITS_USED + 1) > MAX_READ_UNITS_PER_RUN:
+            return None
 
     try:
         resp = requests.get(f"{BASE_URL}/{endpoint}", params=params, timeout=15)
-        UNITS_USED += unit_cost
         if endpoint == "search":
             SEARCH_CALLS_USED += 1
+        else:
+            READ_UNITS_USED += 1
 
         if resp.status_code == 200:
             return resp.json()
@@ -182,8 +189,12 @@ def yt_get(endpoint: str, params: dict, unit_cost: int = 1) -> dict | None:
         if resp.status_code in (403, 429):
             err_text = resp.text.lower()
             if "quota" in err_text or "ratelimit" in err_text or resp.status_code == 429:
-                print(f"[Quota] Daily YouTube quota reached at ~{UNITS_USED} run units. Saving progress...")
-                QUOTA_EXHAUSTED = True
+                if endpoint == "search":
+                    print(f"[Quota] Daily search bucket reached ({SEARCH_CALLS_USED} calls). Continuing channel harvesting...")
+                    SEARCH_QUOTA_EXHAUSTED = True
+                else:
+                    print(f"[Quota] Daily general read bucket reached at ~{READ_UNITS_USED} run units. Saving progress...")
+                    QUOTA_EXHAUSTED = True
                 return None
 
         print(f"[Warn] {endpoint} returned HTTP {resp.status_code}")
@@ -205,12 +216,12 @@ def save_channels(channels: dict):
         json.dump(channels, f, indent=2, ensure_ascii=False)
 
 
-def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -> dict:
+def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 9) -> dict:
     chosen_queries = random.sample(TOPIC_POOL, min(queries_per_run, len(TOPIC_POOL)))
     for q in chosen_queries:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
+        if SEARCH_QUOTA_EXHAUSTED or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
             break
-        print(f"[Discover Global] '{q}' (units: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
+        print(f"[Discover Global] '{q}' (searches: {SEARCH_CALLS_USED + 1}/{MAX_SEARCH_CALLS_PER_RUN})")
         data = yt_get(
             "search",
             {
@@ -222,7 +233,6 @@ def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -
                 "order": "relevance",
                 "key": api_key,
             },
-            unit_cost=100,
         )
         if not data:
             break
@@ -234,12 +244,12 @@ def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 6) -
     return known
 
 
-def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int = 5) -> dict:
+def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int = 9) -> dict:
     chosen_queries = random.sample(MONGOLIAN_TOPICS, min(queries_per_run, len(MONGOLIAN_TOPICS)))
     for mq in chosen_queries:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 100) > MAX_UNITS_PER_RUN or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
+        if SEARCH_QUOTA_EXHAUSTED or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
             break
-        print(f"[Discover MN] '{mq}' (units: {UNITS_USED}/{MAX_UNITS_PER_RUN})")
+        print(f"[Discover MN] '{mq}' (searches: {SEARCH_CALLS_USED + 1}/{MAX_SEARCH_CALLS_PER_RUN})")
         data = yt_get(
             "search",
             {
@@ -253,7 +263,6 @@ def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int 
                 "order": "relevance",
                 "key": api_key,
             },
-            unit_cost=100,
         )
         if not data:
             break
@@ -278,10 +287,10 @@ def snowball_channels(descriptions: list[str], api_key: str, known: dict) -> dic
         if cid not in known:
             known[cid] = {"source": "snowball:id", "last_indexed": None}
 
-    for handle in list(handles)[:25]:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 1) > MAX_UNITS_PER_RUN:
+    for handle in list(handles)[:40]:
+        if QUOTA_EXHAUSTED or (READ_UNITS_USED + 1) > MAX_READ_UNITS_PER_RUN:
             break
-        data = yt_get("channels", {"part": "id", "forHandle": handle, "key": api_key}, unit_cost=1)
+        data = yt_get("channels", {"part": "id", "forHandle": handle, "key": api_key})
         if data:
             items = data.get("items", [])
             if items and items[0]["id"] not in known:
@@ -299,13 +308,12 @@ def parse_minutes(iso_dur: str) -> float:
 def fetch_channel_batch(channel_ids: list[str], api_key: str) -> dict:
     meta = {}
     for i in range(0, len(channel_ids), 50):
-        if QUOTA_EXHAUSTED or (UNITS_USED + 1) > MAX_UNITS_PER_RUN:
+        if QUOTA_EXHAUSTED or (READ_UNITS_USED + 1) > MAX_READ_UNITS_PER_RUN:
             break
         batch = channel_ids[i : i + 50]
         data = yt_get(
             "channels",
             {"part": "snippet,statistics", "id": ",".join(batch), "key": api_key},
-            unit_cost=1,
         )
         if not data:
             continue
@@ -332,12 +340,12 @@ def fetch_playlist_ids(playlist_id: str, api_key: str, max_items: int = 250) -> 
     vids = []
     token = None
     while len(vids) < max_items:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 1) > MAX_UNITS_PER_RUN:
+        if QUOTA_EXHAUSTED or (READ_UNITS_USED + 1) > MAX_READ_UNITS_PER_RUN:
             break
         params = {"part": "contentDetails", "playlistId": playlist_id, "maxResults": 50, "key": api_key}
         if token:
             params["pageToken"] = token
-        data = yt_get("playlistItems", params, unit_cost=1)
+        data = yt_get("playlistItems", params)
         if not data:
             break
         for item in data.get("items", []):
@@ -359,13 +367,12 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
     descriptions = []
 
     for i in range(0, len(vids), 50):
-        if QUOTA_EXHAUSTED or (UNITS_USED + 1) > MAX_UNITS_PER_RUN:
+        if QUOTA_EXHAUSTED or (READ_UNITS_USED + 1) > MAX_READ_UNITS_PER_RUN:
             break
         batch = vids[i : i + 50]
         data = yt_get(
             "videos",
             {"part": "snippet,statistics,contentDetails", "id": ",".join(batch), "key": api_key},
-            unit_cost=1,
         )
         if not data:
             continue
@@ -437,17 +444,17 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
         ((df["like_ratio"] ** 1.35) + (comment_per_k * 0.4)) * outlier_boost * underdog_bonus
     ).round(2)
 
-    df.drop(columns=["published_dt"], inplace=True)
+    df = df.drop(columns=["published_dt"])
     return df, descriptions
 
 
-def run_harvest(channels_per_run: int = 100):
+def run_harvest(channels_per_run: int = 200):
     if not YOUTUBE_API_KEY:
         raise SystemExit("Set YOUTUBE_API_KEY first.")
 
     known = load_channels()
-    known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=6)
-    known = discover_mongolian_channels(YOUTUBE_API_KEY, known, queries_per_run=5)
+    known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=9)
+    known = discover_mongolian_channels(YOUTUBE_API_KEY, known, queries_per_run=9)
 
     unindexed_mn = [c for c, v in known.items() if not v.get("last_indexed") and str(v.get("source", "")).startswith("mn:")]
     unindexed_other = [c for c, v in known.items() if not v.get("last_indexed") and c not in unindexed_mn]
@@ -463,14 +470,14 @@ def run_harvest(channels_per_run: int = 100):
     now_iso = datetime.now(timezone.utc).isoformat()
 
     for cid in batch_cids:
-        if QUOTA_EXHAUSTED or (UNITS_USED + 5) > MAX_UNITS_PER_RUN:
-            print(f"[Budget] Reached safe per-run cap ({UNITS_USED}/{MAX_UNITS_PER_RUN} units). Wrapping up.")
+        if QUOTA_EXHAUSTED or (READ_UNITS_USED + 5) > MAX_READ_UNITS_PER_RUN:
+            print(f"[Budget] Reached safe per-run read cap ({READ_UNITS_USED}/{MAX_READ_UNITS_PER_RUN} units). Wrapping up.")
             break
         known[cid]["last_indexed"] = now_iso
         if cid not in metas:
             continue
 
-        print(f"[Harvest] {metas[cid]['channel_title']} ({metas[cid]['channel_subs']:,} subs) | Units: {UNITS_USED}")
+        print(f"[Harvest] {metas[cid]['channel_title']} ({metas[cid]['channel_subs']:,} subs) | Read units: {READ_UNITS_USED}")
         df_ch, descs = harvest_channel_videos(metas[cid], YOUTUBE_API_KEY)
         all_descs.extend(descs)
         if not df_ch.empty:
@@ -493,12 +500,13 @@ def run_harvest(channels_per_run: int = 100):
         combined = combined.sort_values("gem_score", ascending=False).reset_index(drop=True)
         combined.to_parquet(EPISODES_DB, index=False, compression="zstd")
         print(
-            f"\n[Done] Spent ~{UNITS_USED} quota units. Vault now has {len(combined):,} videos across "
-            f"{combined['channel_id'].nunique():,} channels ({len(known):,} total channels discovered)."
+            f"\n[Done] Spent {SEARCH_CALLS_USED} search calls & {READ_UNITS_USED} read units. "
+            f"Vault now has {len(combined):,} videos across {combined['channel_id'].nunique():,} channels "
+            f"({len(known):,} total channels discovered)."
         )
     else:
-        print(f"\n[Done] No new videos harvested this cycle (Units spent: ~{UNITS_USED}).")
+        print(f"\n[Done] No new videos harvested this cycle (Searches: {SEARCH_CALLS_USED}, Read units: {READ_UNITS_USED}).")
 
 
 if __name__ == "__main__":
-    run_harvest(channels_per_run=100)
+    run_harvest(channels_per_run=200)
