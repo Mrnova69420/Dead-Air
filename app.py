@@ -441,8 +441,11 @@ st.markdown(
 
 PARQUET_PATH = "episodes.parquet"
 
-# Strict Cyrillic check: requires Mongolian letters Ө/Ү or at least 2 Cyrillic words (excludes English gaming/travel channels)
-MN_CYRILLIC_PATTERN = re.compile(r"([ӨөҮү]|[А-Яа-яЁё]{2,}\s+[А-Яа-яЁё]{2,})")
+# Strictly matches Mongolian-only Cyrillic (Ө/Ү or double vowels аа/ээ/оо/уу/өө/үү) & Mongolian terms—never Russian
+STRICT_MN_PATTERN = re.compile(
+    r"([ӨөҮү]|аа|ээ|оо|уу|өө|үү|монгол|улаанбаатар|дугаар|ярилцлага|нийслэл|залуус|бөх|mongolia|ulaanbaatar)",
+    re.IGNORECASE,
+)
 
 
 def format_views(n: int) -> str:
@@ -469,10 +472,19 @@ def load_search_engine():
     df = duckdb.sql(f"SELECT * FROM '{PARQUET_PATH}'").df()
 
     country_col = df["channel_country"].fillna("") if "channel_country" in df.columns else pd.Series("", index=df.index)
-    title_and_channel = df["title"].fillna("") + " " + df["channel_title"].fillna("")
-    full_text = title_and_channel + " " + df["pitch"].fillna("")
+    full_text = df["title"].fillna("") + " " + df["channel_title"].fillna("") + " " + df["pitch"].fillna("")
 
-    df["is_mongolian"] = (country_col == "MN") | full_text.apply(lambda t: bool(MN_CYRILLIC_PATTERN.search(t)))
+    non_mn_countries = {"RU", "KZ", "UA", "BY"}
+    allowed_country = ~country_col.isin(non_mn_countries)
+
+    video_is_mn = allowed_country & (
+        (country_col == "MN") | full_text.apply(lambda t: bool(STRICT_MN_PATTERN.search(t)))
+    )
+
+    mn_counts_by_channel = video_is_mn.groupby(df["channel_id"]).sum()
+    mn_channel_ids = set(mn_counts_by_channel[mn_counts_by_channel >= 2].index)
+
+    df["is_mongolian"] = allowed_country & (video_is_mn | df["channel_id"].isin(mn_channel_ids))
 
     corpus = (
         (df["title"].fillna("") + " ") * 3
@@ -805,8 +817,8 @@ def make_watch_href(video_id: str) -> str:
 
 if ranked.empty:
     st.info(
-        "No Mongolian creator videos in `episodes.parquet` yet. "
-        "Go to your GitHub repo **Actions → Populate Video Vault → Run workflow** once to harvest Mongolian creators!"
+        "No Mongolian creator videos matched this filter yet. "
+        "Run **Actions → Populate Video Vault → Run workflow** on GitHub to harvest more Mongolian channels!"
     )
     st.stop()
 
