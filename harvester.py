@@ -138,21 +138,17 @@ def score_language(text: str, country: str = "") -> tuple[int, int]:
     mn_score = 15 if country == "MN" else 0
     foreign_score = 0
 
-    # 1. Exclusive characters
     mn_score += len(MN_EXCLUSIVE_CHARS.findall(t)) * 5
     foreign_score += len(KAZAKH_EXCLUSIVE_CHARS.findall(t)) * 12
     foreign_score += len(RUSSIAN_HEAVY_CHARS.findall(t)) * 6
 
-    # 2. Core vocabulary & function words
     mn_score += len(MN_CORE_WORDS.findall(t)) * 4
     foreign_score += len(RU_STOPWORDS.findall(t)) * 4
 
-    # 3. Agglutinative vs Fusional morphology & diphthongs
     mn_score += len(MN_SUFFIXES.findall(t)) * 3
     mn_score += len(MN_DIPHTHONGS_LONG.findall(t)) * 1
     foreign_score += len(RU_SUFFIXES.findall(t)) * 3
 
-    # 4. Romanized Mongolian & +976 / .mn metadata anchors
     mn_score += len(MN_ROMANIZED.findall(t)) * 5
     mn_score += len(MN_META_ANCHORS.findall(t)) * 6
 
@@ -445,40 +441,6 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
     return df, descriptions
 
 
-def purge_non_mongolian_leaks(df: pd.DataFrame, known: dict) -> pd.DataFrame:
-    """Purges leaked Russian/CIS channels discovered via mn: queries using channel-level consensus."""
-    if df.empty:
-        return df
-
-    mn_discovered_cids = {c for c, v in known.items() if str(v.get("source", "")).startswith("mn:")}
-    if "channel_country" in df.columns:
-        df = df[~df["channel_country"].isin(BLOCKED_COUNTRIES)].copy()
-
-    if mn_discovered_cids:
-        text_blob = (
-            df["title"].fillna("")
-            + " "
-            + df["channel_title"].fillna("")
-            + " "
-            + df["pitch"].fillna("")
-        )
-        scores = [score_language(t, c) for t, c in zip(text_blob, df.get("channel_country", pd.Series("", index=df.index)).fillna(""))]
-        df["_mn_s"] = [s[0] for s in scores]
-        df["_for_s"] = [s[1] for s in scores]
-
-        ch_stats = df.groupby("channel_id")[["_mn_s", "_for_s"]].sum()
-        valid_mn_cids = set(ch_stats[(ch_stats["_mn_s"] >= 6) & (ch_stats["_mn_s"] > ch_stats["_for_s"] * 2.5)].index)
-
-        drop_mask = df["channel_id"].isin(mn_discovered_cids) & ~df["channel_id"].isin(valid_mn_cids)
-        if drop_mask.any():
-            print(f"[Purge] Removed {int(drop_mask.sum())} leaked non-Mongolian videos.")
-            df = df[~drop_mask].copy()
-
-        df.drop(columns=["_mn_s", "_for_s"], inplace=True)
-
-    return df
-
-
 def run_harvest(channels_per_run: int = 100):
     if not YOUTUBE_API_KEY:
         raise SystemExit("Set YOUTUBE_API_KEY first.")
@@ -508,11 +470,6 @@ def run_harvest(channels_per_run: int = 100):
         if cid not in metas:
             continue
 
-        if str(known[cid].get("source", "")).startswith("mn:"):
-            if metas[cid].get("channel_country") in BLOCKED_COUNTRIES:
-                print(f"[Skip CIS/RU] {metas[cid]['channel_title']}")
-                continue
-
         print(f"[Harvest] {metas[cid]['channel_title']} ({metas[cid]['channel_subs']:,} subs) | Units: {UNITS_USED}")
         df_ch, descs = harvest_channel_videos(metas[cid], YOUTUBE_API_KEY)
         all_descs.extend(descs)
@@ -533,18 +490,13 @@ def run_harvest(channels_per_run: int = 100):
         else:
             combined = fresh
 
-        combined = purge_non_mongolian_leaks(combined, known)
         combined = combined.sort_values("gem_score", ascending=False).reset_index(drop=True)
         combined.to_parquet(EPISODES_DB, index=False, compression="zstd")
         print(
             f"\n[Done] Spent ~{UNITS_USED} quota units. Vault now has {len(combined):,} videos across "
             f"{combined['channel_id'].nunique():,} channels ({len(known):,} total channels discovered)."
         )
-    elif os.path.exists(EPISODES_DB):
-        existing = pd.read_parquet(EPISODES_DB)
-        cleaned = purge_non_mongolian_leaks(existing, known)
-        if len(cleaned) != len(existing):
-            cleaned.to_parquet(EPISODES_DB, index=False, compression="zstd")
+    else:
         print(f"\n[Done] No new videos harvested this cycle (Units spent: ~{UNITS_USED}).")
 
 
