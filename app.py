@@ -440,12 +440,84 @@ st.markdown(
 )
 
 PARQUET_PATH = "episodes.parquet"
+BLOCKED_COUNTRIES = {"RU", "KZ", "KG", "UA", "BY", "UZ", "TJ"}
 
-# Strictly matches Mongolian-only Cyrillic (Ө/Ү or double vowels аа/ээ/оо/уу/өө/үү) & Mongolian terms—never Russian
-STRICT_MN_PATTERN = re.compile(
-    r"([ӨөҮү]|аа|ээ|оо|уу|өө|үү|монгол|улаанбаатар|дугаар|ярилцлага|нийслэл|залуус|бөх|mongolia|ulaanbaatar)",
+# --- 5-Layer Mongolian vs. Russian/CIS Linguistic Classifier ---
+MN_EXCLUSIVE_CHARS = re.compile(r"[ӨөҮү]")
+KAZAKH_EXCLUSIVE_CHARS = re.compile(r"[ӘәҒғҚқҢңҰұҺһІі]")
+RUSSIAN_HEAVY_CHARS = re.compile(r"[ЩщЪъ]|\b[Ээ](?:то|тот|та|ти|тим|тих|фир|коном|ксперт|пох|тап)")
+
+MN_DIPHTHONGS_LONG = re.compile(
+    r"(?:өө|үү|ай|эй|ой|уй|үй|аа|ээ|ии|оо|уу)(?=[бвгджзклмнпрстфхцчш])",
     re.IGNORECASE,
 )
+
+MN_CORE_WORDS = re.compile(
+    r"(?:^|[^а-яөүёa-z])("
+    r"байна|байгаа|байсан|байх|байлаа|бол|болно|болсон|болох|нь|юм|шүү|дээ|даа|дөө|дүү|"
+    r"гэж|гээд|гэдэг|гэнэ|тэгээд|тэгэхээр|ингээд|яагаад|хэрхэн|яаж|юу|хэн|хаана|хэзээ|аль|хэд|ямар|"
+    r"тухай|талаар|хооронд|дээр|доор|өмнө|дараа|хамт|эсрэг|төлөө|учир|болохоор|харин|гэхдээ|болон|эсвэл|"
+    r"бас|мөн|бүр|маш|их|бага|сайн|муу|шинэ|хуучин|анх|сүүлд|одоо|маргааш|өчигдөр|өнөөдөр|"
+    r"бид|бидний|миний|чиний|таны|тэд|энэ|тэр|өөрийн|бүх|бүгд|хүн|хүмүүс|залуус|найз|амьдрал|ажил|"
+    r"мөнгө|цаг|өдөр|жил|улс|орон|газар|хот|аймаг|сум|сургууль|оюутан|багш|ном|дуу|хөгжим|кино|"
+    r"тоглоом|түүх|соёл|урлаг|бөх|хоол|машин|зам|мэдээ|яриа|ярилцлага|дугаар|анги|хэсэг|бичлэг|"
+    r"суваг|үзэгч|сонсогч|зочин|хөтлөгч|монгол|монголын|улаанбаатар|нийслэл|сэтгэл|нийгэм|хурал"
+    r")(?=$|[^а-яөүёa-z])",
+    re.IGNORECASE,
+)
+
+MN_SUFFIXES = re.compile(
+    r"[а-яөүё]{2,}(?:тай|тэй|той|гүй|ийн|аас|ээс|оос|өөс|руу|рүү|луу|лүү|сан|сэн|сон|сөн|даг|дэг|дог|дөг|лаа|лээ|лоо|лөө|чих|жээ|чээ)(?=$|[^а-яөүё])",
+    re.IGNORECASE,
+)
+
+MN_ROMANIZED = re.compile(
+    r"\b(?:yu\s+baina|sain\s+bainuu|baina\s+uu|tuhai|dugaar|yriltslaga|mongolchuud|ulaanbaatar|zaluus|amidral|hugjim|bidnii|minii|tanii)\b",
+    re.IGNORECASE,
+)
+
+MN_META_ANCHORS = re.compile(r"(?:\+976\b|\.mn(?:/|\b|\s))", re.IGNORECASE)
+
+RU_STOPWORDS = re.compile(
+    r"(?:^|[^а-яё])("
+    r"что|как|это|для|при|без|про|или|если|когда|почему|зачем|кто|где|здесь|очень|только|можно|"
+    r"нужно|надо|будет|было|есть|нет|все|всё|ещё|уже|после|через|между|против|выпуск|серия|обзор|"
+    r"часть|сегодня|люди|мира|жизнь|время|деньги|россии|россия|москва|интервью|подкаст|канал|"
+    r"потому|который|которая|которые|свой|свои|наш|наши|ваш|ваши|также|даже|лишь|ведь|раз|два"
+    r")(?=$|[^а-яё])",
+    re.IGNORECASE,
+)
+
+RU_SUFFIXES = re.compile(
+    r"[а-яё]{3,}(?:ться|ость|ение|ание|тель|ский|ская|ское|ские|ому|ему|ими|ыми|ого|его|ые|ой|ый|ая|ое)(?=$|[^а-яё])",
+    re.IGNORECASE,
+)
+
+
+def score_language(text: str, country: str = "") -> tuple[int, int]:
+    """Returns (mn_score, foreign_score) using 5-layer linguistic & metadata analysis."""
+    if country in BLOCKED_COUNTRIES:
+        return 0, 100
+
+    t = text or ""
+    mn_score = 15 if country == "MN" else 0
+    foreign_score = 0
+
+    mn_score += len(MN_EXCLUSIVE_CHARS.findall(t)) * 5
+    foreign_score += len(KAZAKH_EXCLUSIVE_CHARS.findall(t)) * 12
+    foreign_score += len(RUSSIAN_HEAVY_CHARS.findall(t)) * 6
+
+    mn_score += len(MN_CORE_WORDS.findall(t)) * 4
+    foreign_score += len(RU_STOPWORDS.findall(t)) * 4
+
+    mn_score += len(MN_SUFFIXES.findall(t)) * 3
+    mn_score += len(MN_DIPHTHONGS_LONG.findall(t)) * 1
+    foreign_score += len(RU_SUFFIXES.findall(t)) * 3
+
+    mn_score += len(MN_ROMANIZED.findall(t)) * 5
+    mn_score += len(MN_META_ANCHORS.findall(t)) * 6
+
+    return mn_score, foreign_score
 
 
 def format_views(n: int) -> str:
@@ -472,19 +544,48 @@ def load_search_engine():
     df = duckdb.sql(f"SELECT * FROM '{PARQUET_PATH}'").df()
 
     country_col = df["channel_country"].fillna("") if "channel_country" in df.columns else pd.Series("", index=df.index)
-    full_text = df["title"].fillna("") + " " + df["channel_title"].fillna("") + " " + df["pitch"].fillna("")
-
-    non_mn_countries = {"RU", "KZ", "UA", "BY"}
-    allowed_country = ~country_col.isin(non_mn_countries)
-
-    video_is_mn = allowed_country & (
-        (country_col == "MN") | full_text.apply(lambda t: bool(STRICT_MN_PATTERN.search(t)))
+    full_text = (
+        df["title"].fillna("")
+        + " "
+        + df["channel_title"].fillna("")
+        + " "
+        + df["tags"].fillna("")
+        + " "
+        + df["pitch"].fillna("")
     )
 
-    mn_counts_by_channel = video_is_mn.groupby(df["channel_id"]).sum()
-    mn_channel_ids = set(mn_counts_by_channel[mn_counts_by_channel >= 2].index)
+    scores = [score_language(t, c) for t, c in zip(full_text, country_col)]
+    df["_mn_s"] = [s[0] for s in scores]
+    df["_for_s"] = [s[1] for s in scores]
 
-    df["is_mongolian"] = allowed_country & (video_is_mn | df["channel_id"].isin(mn_channel_ids))
+    allowed_country = ~country_col.isin(BLOCKED_COUNTRIES)
+    video_is_mn = allowed_country & (
+        ((country_col == "MN") & (df["_for_s"] <= df["_mn_s"]))
+        | ((df["_mn_s"] >= 4) & (df["_mn_s"] > df["_for_s"] * 2))
+    )
+
+    # Channel-level consensus voting
+    ch_agg = df.groupby("channel_id").agg(
+        total_vids=("video_id", "count"),
+        mn_vids=("_mn_s", lambda s: 0),  # placeholder overwritten below
+        sum_mn=("_mn_s", "sum"),
+        sum_for=("_for_s", "sum"),
+    )
+    ch_agg["mn_vids"] = video_is_mn.groupby(df["channel_id"]).sum()
+    ch_agg["mn_ratio"] = ch_agg["mn_vids"] / ch_agg["total_vids"]
+
+    verified_mn_channels = set(
+        ch_agg[
+            ((ch_agg["mn_vids"] >= 2) & (ch_agg["mn_ratio"] >= 0.35) & (ch_agg["sum_mn"] > ch_agg["sum_for"] * 2.5))
+            | ((ch_agg["total_vids"] == 1) & (ch_agg["mn_vids"] == 1) & (ch_agg["sum_mn"] >= 6))
+        ].index
+    )
+
+    df["is_mongolian"] = allowed_country & (
+        ((country_col == "MN") & (df["_for_s"] <= df["_mn_s"]))
+        | df["channel_id"].isin(verified_mn_channels)
+    )
+    df.drop(columns=["_mn_s", "_for_s"], inplace=True)
 
     corpus = (
         (df["title"].fillna("") + " ") * 3
