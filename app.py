@@ -525,26 +525,18 @@ def load_search_engine(file_mtime: float):
         return pd.DataFrame(), None, None, pd.DataFrame()
 
     con = duckdb.connect()
-    df = con.execute(
-        f"""
-        SELECT
-            video_id, channel_id, channel_title,
-            COALESCE(channel_country, '') AS channel_country,
-            CAST(channel_subs AS BIGINT) AS channel_subs,
-            channel_avatar, title, published_at,
-            CAST(duration_min AS FLOAT) AS duration_min,
-            CAST(views AS BIGINT) AS views,
-            CAST(channel_median_views AS BIGINT) AS channel_median_views,
-            CAST(release_year AS INTEGER) AS release_year,
-            CAST(like_ratio AS FLOAT) AS like_ratio,
-            CAST(outlier_ratio AS FLOAT) AS outlier_ratio,
-            CAST(gem_score AS FLOAT) AS gem_score,
-            thumbnail, tags, pitch
-        FROM '{PARQUET_PATH}'
-        ORDER BY gem_score DESC
-        """
-    ).df()
+    con.execute("SET memory_limit='350MB'; SET threads=2;")
+    df = con.execute(f"SELECT * FROM '{PARQUET_PATH}'").df()
     con.close()
+
+    if "channel_country" not in df.columns:
+        df["channel_country"] = ""
+    else:
+        df["channel_country"] = df["channel_country"].fillna("").astype(str)
+
+    # Sort descending by gem_score with minimal memory overhead
+    order_idx = np.argsort(-df["gem_score"].fillna(0).to_numpy(dtype=np.float32))
+    df = df.iloc[order_idx].reset_index(drop=True)
 
     df["is_mongolian"] = classify_mongolian_fast(df)
 
