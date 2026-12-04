@@ -7,7 +7,7 @@ import isodate
 import requests
 import numpy as np
 import pandas as pd
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "")
 BASE_URL = "https://www.googleapis.com/youtube/v3"
@@ -32,56 +32,49 @@ STARTER_CHANNELS = [
 ]
 
 TOPIC_POOL = [
-    "video essay",
-    "deep dive documentary",
-    "engineering breakdown",
-    "history documentary full",
-    "science explained essay",
-    "retrospective analysis",
-    "indie podcast full episode",
-    "forgotten history",
-    "computer science deep dive",
-    "investigative documentary",
-    "design breakdown essay",
-    "space exploration documentary",
-    "philosophy video essay",
-    "economics explained deep dive",
-    "game design retrospective",
-    "cinema analysis essay",
-    "architecture documentary",
-    "psychology deep dive",
-    "internet mystery documentary",
-    "music theory breakdown",
+    "video essay", "deep dive documentary", "engineering breakdown",
+    "history documentary full", "science explained essay", "retrospective analysis",
+    "indie podcast full episode", "forgotten history", "computer science deep dive",
+    "investigative documentary", "design breakdown essay", "space exploration documentary",
+    "philosophy video essay", "economics explained deep dive", "game design retrospective",
+    "cinema analysis essay", "architecture documentary", "psychology deep dive",
+    "internet mystery documentary", "music theory breakdown", "geopolitics documentary",
+    "ancient civilizations documentary", "biology explained deep dive", "mathematics visual proof",
+    "true crime documentary full", "lost media investigation", "urban planning video essay",
+    "aviation disaster documentary", "maritime history documentary", "cold war documentary",
+    "linguistics explained", "anthropology documentary", "art history video essay",
+    "quantum mechanics explained", "neuroscience lecture full", "startup failure case study",
+    "financial crisis documentary", "industrial design history", "synthesizer music documentary",
+    "indie game development documentary", "cult classic film essay", "literary analysis video essay",
 ]
 
 MONGOLIAN_TOPICS = [
-    "монгол подкаст бүтэн дугаар",
-    "ярилцлага бүтэн дугаар",
-    "чөлөөт яриа подкаст",
-    "сонирхолтой яриа подкаст",
-    "монгол комеди подкаст",
-    "монгол залуус ярилцлага",
-    "монгол бизнес подкаст",
-    "стартап технологи монгол",
-    "хөрөнгө оруулалт монгол",
-    "монгол реппер ярилцлага",
-    "уран бүтээлч ярилцлага",
-    "монгол кино урлаг",
-    "гэмт хэрэг нууцлаг монгол",
-    "сэтгэл зүй монгол подкаст",
-    "шинжлэх ухаан монгол",
-    "нийгэм улс төр монгол",
-    "монгол бөх ярилцлага",
-    "монгол спорт подкаст",
-    "улаанбаатар подкаст",
-    "шинэ дугаар подкаст монгол",
-    "юу байна подкаст",
-    "бидний тухай подкаст",
+    "монгол подкаст бүтэн дугаар", "ярилцлага бүтэн дугаар", "чөлөөт яриа подкаст",
+    "сонирхолтой яриа подкаст", "монгол комеди подкаст", "монгол залуус ярилцлага",
+    "монгол бизнес подкаст", "стартап технологи монгол", "хөрөнгө оруулалт монгол",
+    "монгол реппер ярилцлага", "уран бүтээлч ярилцлага", "монгол кино урлаг",
+    "гэмт хэрэг нууцлаг монгол", "сэтгэл зүй монгол подкаст", "шинжлэх ухаан монгол",
+    "нийгэм улс төр монгол", "монгол бөх ярилцлага", "монгол спорт подкаст",
+    "улаанбаатар подкаст", "шинэ дугаар подкаст монгол", "юу байна подкаст",
+    "бидний тухай подкаст", "монгол түүх баримтат кино", "монгол влог аялал",
+    "монгол хөгжим амьд тоглолт", "монгол зохиолч ярилцлага", "монгол эмч эрүүл мэнд",
+    "монгол боловсрол их сургууль", "монгол архитектор барилга", "монгол уул уурхай эдийн засаг",
+    "монгол цахим спорт", "монгол тулаанч ярилцлага", "монгол загвар өмсөгч",
+    "монгол тогооч хоол", "монгол гэрэл зурагчин", "монгол программ хангамж",
+]
+
+SEARCH_YEAR_WINDOWS = [
+    None,
+    "2017-01-01T00:00:00Z",
+    "2019-01-01T00:00:00Z",
+    "2021-01-01T00:00:00Z",
+    "2023-01-01T00:00:00Z",
+    "2024-06-01T00:00:00Z",
+    "2025-06-01T00:00:00Z",
 ]
 
 BLOCKED_COUNTRIES = {"RU", "KZ", "KG", "UA", "BY", "UZ", "TJ"}
 
-# --- 5-Layer Mongolian vs. Russian/CIS Linguistic Classifier ---
 MN_EXCLUSIVE_CHARS = re.compile(r"[ӨөҮү]")
 KAZAKH_EXCLUSIVE_CHARS = re.compile(r"[ӘәҒғҚқҢңҰұҺһІі]")
 RUSSIAN_HEAVY_CHARS = re.compile(r"[ЩщЪъ]|\b[Ээ](?:то|тот|та|ти|тим|тих|фир|коном|ксперт|пох|тап)")
@@ -134,7 +127,6 @@ RU_SUFFIXES = re.compile(
 
 
 def score_language(text: str, country: str = "") -> tuple[int, int]:
-    """Returns (mn_score, foreign_score) using 5-layer linguistic & metadata analysis."""
     if country in BLOCKED_COUNTRIES:
         return 0, 100
 
@@ -190,10 +182,10 @@ def yt_get(endpoint: str, params: dict) -> dict | None:
             err_text = resp.text.lower()
             if "quota" in err_text or "ratelimit" in err_text or resp.status_code == 429:
                 if endpoint == "search":
-                    print(f"[Quota] Daily search bucket reached ({SEARCH_CALLS_USED} calls). Continuing channel harvesting...")
+                    print(f"[Quota] Daily search bucket reached ({SEARCH_CALLS_USED} calls).")
                     SEARCH_QUOTA_EXHAUSTED = True
                 else:
-                    print(f"[Quota] Daily general read bucket reached at ~{READ_UNITS_USED} run units. Saving progress...")
+                    print(f"[Quota] Daily read bucket reached at ~{READ_UNITS_USED} run units.")
                     QUOTA_EXHAUSTED = True
                 return None
 
@@ -213,57 +205,67 @@ def load_channels() -> dict:
 
 def save_channels(channels: dict):
     with open(CHANNELS_DB, "w", encoding="utf-8") as f:
-        json.dump(channels, f, indent=2, ensure_ascii=False)
+        json.dump(channels, f, separators=(",", ":"), ensure_ascii=False)
 
 
 def discover_new_channels(api_key: str, known: dict, queries_per_run: int = 9) -> dict:
     chosen_queries = random.sample(TOPIC_POOL, min(queries_per_run, len(TOPIC_POOL)))
+    added = 0
     for q in chosen_queries:
         if SEARCH_QUOTA_EXHAUSTED or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
             break
-        print(f"[Discover Global] '{q}' (searches: {SEARCH_CALLS_USED + 1}/{MAX_SEARCH_CALLS_PER_RUN})")
-        data = yt_get(
-            "search",
-            {
-                "part": "snippet",
-                "q": q,
-                "type": "video",
-                "videoDuration": "long",
-                "maxResults": 50,
-                "order": "relevance",
-                "key": api_key,
-            },
-        )
+        order_mode = random.choice(["relevance", "date", "viewCount"])
+        pub_after = random.choice(SEARCH_YEAR_WINDOWS)
+        params = {
+            "part": "snippet",
+            "q": q,
+            "type": "video",
+            "videoDuration": "long",
+            "maxResults": 50,
+            "order": order_mode,
+            "key": api_key,
+        }
+        if pub_after:
+            params["publishedAfter"] = pub_after
+
+        print(f"[Discover Global] '{q}' ({order_mode}, after={pub_after or 'any'})")
+        data = yt_get("search", params)
         if not data:
             break
         for item in data.get("items", []):
             cid = item.get("snippet", {}).get("channelId")
             if cid and cid not in known:
                 known[cid] = {"source": f"topic:{q}", "last_indexed": None}
+                added += 1
         time.sleep(0.15)
+    print(f"[Discover Global] Queued {added} brand-new channels.")
     return known
 
 
 def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int = 9) -> dict:
     chosen_queries = random.sample(MONGOLIAN_TOPICS, min(queries_per_run, len(MONGOLIAN_TOPICS)))
+    added = 0
     for mq in chosen_queries:
         if SEARCH_QUOTA_EXHAUSTED or SEARCH_CALLS_USED >= MAX_SEARCH_CALLS_PER_RUN:
             break
-        print(f"[Discover MN] '{mq}' (searches: {SEARCH_CALLS_USED + 1}/{MAX_SEARCH_CALLS_PER_RUN})")
-        data = yt_get(
-            "search",
-            {
-                "part": "snippet",
-                "q": mq,
-                "type": "video",
-                "videoDuration": "long",
-                "regionCode": "MN",
-                "relevanceLanguage": "mn",
-                "maxResults": 50,
-                "order": "relevance",
-                "key": api_key,
-            },
-        )
+        order_mode = random.choice(["relevance", "date", "viewCount"])
+        pub_after = random.choice(SEARCH_YEAR_WINDOWS)
+        params = {
+            "part": "snippet",
+            "q": mq,
+            "type": "video",
+            "videoDuration": "long",
+            "regionCode": "MN",
+            "relevanceLanguage": "mn",
+            "maxResults": 50,
+            "order": order_mode,
+            "key": api_key,
+        }
+        if pub_after:
+            params["publishedAfter"] = pub_after
+
+        print(f"[Discover MN] '{mq}' ({order_mode}, after={pub_after or 'any'})")
+        data = yt_get("search", params)
         if not data:
             break
         for item in data.get("items", []):
@@ -272,7 +274,9 @@ def discover_mongolian_channels(api_key: str, known: dict, queries_per_run: int 
             sample_text = f"{snippet.get('title', '')} {snippet.get('channelTitle', '')} {snippet.get('description', '')}"
             if cid and cid not in known and is_authentic_mongolian(sample_text):
                 known[cid] = {"source": f"mn:{mq}", "last_indexed": None}
+                added += 1
         time.sleep(0.15)
+    print(f"[Discover MN] Queued {added} brand-new Mongolian channels.")
     return known
 
 
@@ -283,11 +287,13 @@ def snowball_channels(descriptions: list[str], api_key: str, known: dict) -> dic
         uc_ids.update(re.findall(r"youtube\.com/channel/(UC[a-zA-Z0-9_-]{22})", desc))
         handles.update(re.findall(r"youtube\.com/@([a-zA-Z0-9_.-]{3,30})", desc))
 
+    added = 0
     for cid in uc_ids:
         if cid not in known:
             known[cid] = {"source": "snowball:id", "last_indexed": None}
+            added += 1
 
-    for handle in list(handles)[:40]:
+    for handle in list(handles)[:80]:
         if QUOTA_EXHAUSTED or (READ_UNITS_USED + 1) > MAX_READ_UNITS_PER_RUN:
             break
         data = yt_get("channels", {"part": "id", "forHandle": handle, "key": api_key})
@@ -295,6 +301,9 @@ def snowball_channels(descriptions: list[str], api_key: str, known: dict) -> dic
             items = data.get("items", [])
             if items and items[0]["id"] not in known:
                 known[items[0]["id"]] = {"source": f"snowball:@{handle}", "last_indexed": None}
+                added += 1
+    if added:
+        print(f"[Snowball] Discovered {added} new collaborator/guest channels.")
     return known
 
 
@@ -389,7 +398,7 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
 
             desc = snippet.get("description", "")
             descriptions.append(desc)
-            clean_pitch = " ".join(desc.split())[:200]
+            clean_pitch = " ".join(desc.split())[:180]
             thumbs = snippet.get("thumbnails", {})
             thumb_url = (
                 thumbs.get("high", {}).get("url")
@@ -412,7 +421,7 @@ def harvest_channel_videos(meta: dict, api_key: str) -> tuple[pd.DataFrame, list
                     "likes": likes,
                     "comments": comments,
                     "thumbnail": thumb_url,
-                    "tags": ", ".join(snippet.get("tags", [])[:10]),
+                    "tags": ", ".join(snippet.get("tags", [])[:8]),
                     "pitch": clean_pitch,
                 }
             )
@@ -456,18 +465,23 @@ def run_harvest(channels_per_run: int = 200):
     known = discover_new_channels(YOUTUBE_API_KEY, known, queries_per_run=9)
     known = discover_mongolian_channels(YOUTUBE_API_KEY, known, queries_per_run=9)
 
+    now = datetime.now(timezone.utc)
+    stale_cutoff = (now - timedelta(days=14)).isoformat()
+
     unindexed_mn = [c for c, v in known.items() if not v.get("last_indexed") and str(v.get("source", "")).startswith("mn:")]
     unindexed_other = [c for c, v in known.items() if not v.get("last_indexed") and c not in unindexed_mn]
-    oldest = sorted(
-        [c for c, v in known.items() if v.get("last_indexed")],
+    stale_oldest = sorted(
+        [c for c, v in known.items() if v.get("last_indexed") and v["last_indexed"] < stale_cutoff],
         key=lambda c: known[c]["last_indexed"],
-    )
-    batch_cids = (unindexed_mn + unindexed_other + oldest)[:channels_per_run]
+    )[:25]
+
+    batch_cids = (unindexed_mn + unindexed_other + stale_oldest)[:channels_per_run]
+    print(f"[Queue] Unindexed MN: {len(unindexed_mn)} | Unindexed Global: {len(unindexed_other)} | Stale refresh: {len(stale_oldest)}")
 
     metas = fetch_channel_batch(batch_cids, YOUTUBE_API_KEY)
     frames = []
     all_descs = []
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = now.isoformat()
 
     for cid in batch_cids:
         if QUOTA_EXHAUSTED or (READ_UNITS_USED + 5) > MAX_READ_UNITS_PER_RUN:
@@ -499,9 +513,10 @@ def run_harvest(channels_per_run: int = 200):
 
         combined = combined.sort_values("gem_score", ascending=False).reset_index(drop=True)
         combined.to_parquet(EPISODES_DB, index=False, compression="zstd")
+        size_mb = os.path.getsize(EPISODES_DB) / (1024 * 1024)
         print(
             f"\n[Done] Spent {SEARCH_CALLS_USED} search calls & {READ_UNITS_USED} read units. "
-            f"Vault now has {len(combined):,} videos across {combined['channel_id'].nunique():,} channels "
+            f"Vault now has {len(combined):,} videos ({size_mb:.1f} MB) across {combined['channel_id'].nunique():,} channels "
             f"({len(known):,} total channels discovered)."
         )
     else:
