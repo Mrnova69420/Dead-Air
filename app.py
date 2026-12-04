@@ -1,7 +1,7 @@
 import os
 import re
+import gc
 import html
-import random
 from datetime import datetime, timezone
 import duckdb
 import numpy as np
@@ -409,88 +409,36 @@ CHANNELS = {
 }
 
 BLOCKED_COUNTRIES = {"RU", "KZ", "KG", "UA", "BY", "UZ", "TJ"}
-MN_EXCLUSIVE_CHARS = re.compile(r"[ӨөҮү]")
-KAZAKH_EXCLUSIVE_CHARS = re.compile(r"[ӘәҒғҚқҢңҰұҺһІі]")
-RUSSIAN_HEAVY_CHARS = re.compile(r"[ЩщЪъ]|\b[Ээ](?:то|тот|та|ти|тим|тих|фир|коном|ксперт|пох|тап)")
-MN_DIPHTHONGS_LONG = re.compile(
-    r"(?:өө|үү|ай|эй|ой|уй|үй|аа|ээ|ии|оо|уу)(?=[бвгджзклмнпрстфхцчш])",
+MN_SIGNAL_RE = re.compile(
+    r"[ӨөҮү]|(?:\+976\b|\.mn(?:/|\b|\s))|\b(?:yu\s+baina|sain\s+bainuu|baina\s+uu|tuhai|dugaar|yriltslaga|mongolchuud|ulaanbaatar|zaluus|amidral|hugjim|bidnii|minii|tanii)\b|"
+    r"(?:^|[^а-яөүёa-z])(?:байна|байгаа|байсан|байх|болно|болсон|юм|шүү|дээ|даа|дөө|дүү|гэж|гээд|гэдэг|тэгээд|яагаад|хэрхэн|яаж|юу|хэн|хаана|тухай|талаар|хооронд|дээр|доор|өмнө|дараа|хамт|учир|харин|гэхдээ|болон|эсвэл|бас|мөн|бүр|маш|их|бага|сайн|муу|шинэ|хуучин|одоо|бид|бидний|миний|таны|энэ|тэр|бүх|хүн|хүмүүс|залуус|амьдрал|ажил|мөнгө|цаг|өдөр|жил|улс|хот|сургууль|ном|дуу|хөгжим|кино|тоглоом|түүх|соёл|урлаг|бөх|хоол|машин|мэдээ|яриа|ярилцлага|дугаар|анги|бичлэг|суваг|үзэгч|зочин|хөтлөгч|монгол|монголын|улаанбаатар)(?=$|[^а-яөүёa-z])",
     re.IGNORECASE,
 )
-MN_CORE_WORDS = re.compile(
-    r"(?:^|[^а-яөүёa-z])("
-    r"байна|байгаа|байсан|байх|байлаа|бол|болно|болсон|болох|нь|юм|шүү|дээ|даа|дөө|дүү|"
-    r"гэж|гээд|гэдэг|гэнэ|тэгээд|тэгэхээр|ингээд|яагаад|хэрхэн|яаж|юу|хэн|хаана|хэзээ|аль|хэд|ямар|"
-    r"тухай|талаар|хооронд|дээр|доор|өмнө|дараа|хамт|эсрэг|төлөө|учир|болохоор|харин|гэхдээ|болон|эсвэл|"
-    r"бас|мөн|бүр|маш|их|бага|сайн|муу|шинэ|хуучин|анх|сүүлд|одоо|маргааш|өчигдөр|өнөөдөр|"
-    r"бид|бидний|миний|чиний|таны|тэд|энэ|тэр|өөрийн|бүх|бүгд|хүн|хүмүүс|залуус|найз|амьдрал|ажил|"
-    r"мөнгө|цаг|өдөр|жил|улс|орон|газар|хот|аймаг|сум|сургууль|оюутан|багш|ном|дуу|хөгжим|кино|"
-    r"тоглоом|түүх|соёл|урлаг|бөх|хоол|машин|зам|мэдээ|яриа|ярилцлага|дугаар|анги|хэсэг|бичлэг|"
-    r"суваг|үзэгч|сонсогч|зочин|хөтлөгч|монгол|монголын|улаанбаатар|нийслэл|сэтгэл|нийгэм|хурал"
-    r")(?=$|[^а-яөүёa-z])",
+FOREIGN_CYRILLIC_RE = re.compile(
+    r"[ӘәҒғҚқҢңҰұҺһІіЩщЪъ]|(?:^|[^а-яё])(?:что|как|это|для|при|без|про|или|если|когда|почему|зачем|кто|где|здесь|очень|только|можно|нужно|надо|будет|было|есть|нет|все|всё|ещё|уже|после|через|между|против|выпуск|серия|обзор|часть|сегодня|люди|мира|жизнь|время|деньги|россии|россия|москва|интервью|подкаст|канал|потому|который|которая|которые|свой|свои|наш|наши|ваш|ваши|также|даже)(?=$|[^а-яё])",
     re.IGNORECASE,
 )
-MN_SUFFIXES = re.compile(
-    r"[а-яөүё]{2,}(?:тай|тэй|той|гүй|ийн|аас|ээс|оос|өөс|руу|рүү|луу|лүү|сан|сэн|сон|сөн|даг|дэг|дог|дөг|лаа|лээ|лоо|лөө|чих|жээ|чээ)(?=$|[^а-яөүё])",
-    re.IGNORECASE,
-)
-MN_ROMANIZED = re.compile(
-    r"\b(?:yu\s+baina|sain\s+bainuu|baina\s+uu|tuhai|dugaar|yriltslaga|mongolchuud|ulaanbaatar|zaluus|amidral|hugjim|bidnii|minii|tanii)\b",
-    re.IGNORECASE,
-)
-MN_META_ANCHORS = re.compile(r"(?:\+976\b|\.mn(?:/|\b|\s))", re.IGNORECASE)
-RU_STOPWORDS = re.compile(
-    r"(?:^|[^а-яё])("
-    r"что|как|это|для|при|без|про|или|если|когда|почему|зачем|кто|где|здесь|очень|только|можно|"
-    r"нужно|надо|будет|было|есть|нет|все|всё|ещё|уже|после|через|между|против|выпуск|серия|обзор|"
-    r"часть|сегодня|люди|мира|жизнь|время|деньги|россии|россия|москва|интервью|подкаст|канал|"
-    r"потому|который|которая|которые|свой|свои|наш|наши|ваш|ваши|также|даже|лишь|ведь|раз|два"
-    r")(?=$|[^а-яё])",
-    re.IGNORECASE,
-)
-RU_SUFFIXES = re.compile(
-    r"[а-яё]{3,}(?:ться|ость|ение|ание|тель|ский|ская|ское|ские|ому|ему|ими|ыми|ого|его|ые|ой|ый|ая|ое)(?=$|[^а-яё])",
-    re.IGNORECASE,
-)
+HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
-def classify_mongolian_df(df: pd.DataFrame) -> pd.Series:
+def classify_mongolian_fast(df: pd.DataFrame) -> pd.Series:
     country = df["channel_country"].fillna("").astype(str) if "channel_country" in df.columns else pd.Series("", index=df.index)
-    text = (
-        df["title"].fillna("") + " " +
-        df["channel_title"].fillna("") + " " +
-        df["pitch"].fillna("") + " " +
-        df["tags"].fillna("")
-    )
+    head_text = df["title"].fillna("") + " " + df["channel_title"].fillna("")
 
     blocked = country.isin(BLOCKED_COUNTRIES)
-    mn_score = pd.Series(0, index=df.index, dtype="int32")
-    for_score = pd.Series(0, index=df.index, dtype="int32")
-
-    mn_score = mn_score + (country == "MN").astype("int32") * 15
-    mn_score = mn_score + text.str.count(MN_EXCLUSIVE_CHARS) * 5
-    for_score = for_score + text.str.count(KAZAKH_EXCLUSIVE_CHARS) * 12
-    for_score = for_score + text.str.count(RUSSIAN_HEAVY_CHARS) * 6
-
-    mn_score = mn_score + text.str.count(MN_CORE_WORDS) * 4
-    for_score = for_score + text.str.count(RU_STOPWORDS) * 4
-
-    mn_score = mn_score + text.str.count(MN_SUFFIXES) * 3
-    mn_score = mn_score + text.str.count(MN_DIPHTHONGS_LONG) * 1
-    for_score = for_score + text.str.count(RU_SUFFIXES) * 3
-
-    mn_score = mn_score + text.str.count(MN_ROMANIZED) * 5
-    mn_score = mn_score + text.str.count(MN_META_ANCHORS) * 6
+    mn_hits = head_text.str.count(MN_SIGNAL_RE).astype("int16")
+    for_hits = head_text.str.count(FOREIGN_CYRILLIC_RE).astype("int16")
 
     vid_is_mn = (~blocked) & (
-        ((country == "MN") & (for_score <= mn_score)) |
-        ((mn_score >= 4) & (mn_score > (for_score * 2)))
+        ((country == "MN") & (for_hits <= mn_hits)) |
+        ((mn_hits >= 1) & (mn_hits > for_hits))
     )
 
     ch_stats = pd.DataFrame({
         "cid": df["channel_id"],
-        "is_mn": vid_is_mn.astype("int32"),
-        "has_for": (for_score >= 8).astype("int32"),
-        "blocked": blocked.astype("int32"),
+        "is_mn": vid_is_mn.astype("int16"),
+        "has_for": (for_hits >= 2).astype("int16"),
+        "blocked": blocked.astype("int16"),
     }).groupby("cid").agg(
         total=("is_mn", "count"),
         mn_hits=("is_mn", "sum"),
@@ -507,35 +455,52 @@ def classify_mongolian_df(df: pd.DataFrame) -> pd.Series:
         ].index
     )
 
-    return (~blocked) & (vid_is_mn | df["channel_id"].isin(mn_channels)) & (for_score < 12)
+    return (~blocked) & (vid_is_mn | df["channel_id"].isin(mn_channels)) & (for_hits < 3)
 
 
-@st.cache_resource
+@st.cache_resource(max_entries=1)
 def load_search_engine(file_mtime: float):
     if not os.path.exists(PARQUET_PATH):
         return pd.DataFrame(), None, None
 
     con = duckdb.connect()
-    df = con.execute(f"SELECT * FROM '{PARQUET_PATH}'").df()
+    df = con.execute(
+        f"""
+        SELECT
+            video_id, channel_id, channel_title,
+            COALESCE(channel_country, '') AS channel_country,
+            CAST(channel_subs AS BIGINT) AS channel_subs,
+            channel_avatar, title, published_at,
+            CAST(duration_min AS FLOAT) AS duration_min,
+            CAST(views AS BIGINT) AS views,
+            CAST(channel_median_views AS BIGINT) AS channel_median_views,
+            CAST(release_year AS INTEGER) AS release_year,
+            CAST(like_ratio AS FLOAT) AS like_ratio,
+            CAST(outlier_ratio AS FLOAT) AS outlier_ratio,
+            CAST(gem_score AS FLOAT) AS gem_score,
+            thumbnail, tags, pitch
+        FROM '{PARQUET_PATH}'
+        """
+    ).df()
     con.close()
 
-    if "channel_country" not in df.columns:
-        df["channel_country"] = ""
-    df["is_mongolian"] = classify_mongolian_df(df)
+    df["is_mongolian"] = classify_mongolian_fast(df)
 
     corpus = (
         df["title"].fillna("") + " " +
         df["channel_title"].fillna("") + " " +
-        df["tags"].fillna("") + " " +
-        df["pitch"].fillna("")
+        df["tags"].fillna("")
     )
     vectorizer = TfidfVectorizer(
         stop_words="english",
-        max_features=12000,
-        ngram_range=(1, 2),
-        min_df=2,
+        max_features=6000,
+        ngram_range=(1, 1),
+        min_df=3,
+        dtype=np.float32,
     )
     tfidf_matrix = vectorizer.fit_transform(corpus)
+    del corpus
+    gc.collect()
     return df, vectorizer, tfidf_matrix
 
 
@@ -562,6 +527,62 @@ def format_sync_time(ts: float) -> str:
         return "LIVE"
     dt = datetime.fromtimestamp(ts, tz=timezone.utc)
     return dt.strftime("%b %d, %Y · %H:%M UTC")
+
+
+def make_safe_pitch(row: pd.Series) -> str:
+    raw = str(row.get("pitch") or "")
+    cleaned = " ".join(HTML_TAG_RE.sub(" ", raw).split())
+    if len(cleaned) >= 12:
+        return html.escape(cleaned[:160])
+
+    tags_raw = str(row.get("tags") or "").strip()
+    tags_clean = " ".join(HTML_TAG_RE.sub(" ", tags_raw).split())
+    if tags_clean:
+        return html.escape(f"Topics: {tags_clean[:140]}")
+
+    dur_mins = int(round(float(row.get("duration_min") or 0)))
+    subs = format_views(int(row.get("channel_subs") or 0))
+    ch = str(row.get("channel_title") or "Independent Creator")
+    return html.escape(f"{dur_mins}-minute feature broadcast by {ch} ({subs} subscribers).")
+
+
+def render_episode_card(row: pd.Series, show_year: bool = False):
+    avatar_url = html.escape(str(row["channel_avatar"] or "https://www.gravatar.com/avatar/?d=mp"))
+    thumb_url = html.escape(str(row["thumbnail"] or ""))
+    ch_name = html.escape(" ".join(str(row["channel_title"] or "Unknown").split()))
+    ep_title = html.escape(" ".join(str(row["title"] or "Untitled").split()))
+    ep_pitch = make_safe_pitch(row)
+
+    outlier_badge = (
+        f'<span class="ep-badge-outlier">{row["outlier_ratio"]:.1f}x breakout</span>'
+        if row["outlier_ratio"] >= 2.0
+        else ""
+    )
+    mn_badge = '<span class="ep-badge-mn">🇲🇳 MN</span>' if row.get("is_mongolian", False) else ""
+    year_suffix = f" · {int(row['release_year'])}" if show_year else ""
+
+    card_html = (
+        f'<div class="ep-card">'
+        f'<div class="ep-thumb-wrap">'
+        f'<img src="{thumb_url}" loading="lazy" />'
+        f'{outlier_badge}{mn_badge}'
+        f'<span class="ep-duration">{format_duration(row["duration_min"])}</span>'
+        f'</div>'
+        f'<div class="ep-body">'
+        f'<div class="ep-channel-row">'
+        f'<img class="ep-avatar" src="{avatar_url}" />'
+        f'<span class="ep-channel-name">{ch_name}</span>'
+        f'</div>'
+        f'<div class="ep-title">{ep_title}</div>'
+        f'<div class="ep-pitch">{ep_pitch}</div>'
+        f'<div class="ep-stats">'
+        f'<span>{format_views(int(row["views"]))} views{year_suffix}</span>'
+        f'<span class="stat-approval">{row["like_ratio"]:.1f}% approval</span>'
+        f'</div>'
+        f'</div>'
+        f'</div>'
+    )
+    st.markdown(card_html, unsafe_allow_html=True)
 
 
 def clear_watch_qp():
@@ -598,7 +619,7 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
             <div class="guide-box">
                 <div class="guide-step-num">02 · Mongolia Broadcast</div>
                 <div class="guide-step-title">Dedicated 🇲🇳 Filter</div>
-                <div class="guide-step-desc">Toggle the <strong>🇲🇳 Mongolia</strong> pill to isolate authentic Mongolian podcasts, interviews, and deep dives filtered by a 5-layer linguistic classifier.</div>
+                <div class="guide-step-desc">Toggle the <strong>🇲🇳 MN</strong> pill to isolate authentic Mongolian podcasts, interviews, and deep dives filtered by a linguistic classifier.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -769,7 +790,7 @@ def render_analytics_drawer(view_df: pd.DataFrame, full_df: pd.DataFrame):
     m3.metric("Avg Bayesian Approval", f"{view_df['like_ratio'].mean():.2f}%", "Prior-smoothed")
     m4.metric("Median Runtime", f"{view_df['duration_min'].median():.0f} min", f"{int(full_df['is_mongolian'].sum()):,} MN episodes")
 
-    sample_df = view_df.head(800).copy()
+    sample_df = view_df.head(600).copy()
     sample_df["Segment"] = np.where(sample_df["is_mongolian"], "🇲🇳 Mongolia", "🌐 Global")
 
     c_left, c_right = st.columns(2)
@@ -909,7 +930,7 @@ qp_ch_key = st.query_params.get("ch", "Featured")
 default_channel = QP_KEY_TO_CHANNEL.get(qp_ch_key, "Featured")
 qp_mn_active = st.query_params.get("mn", "0") == "1"
 
-ctrl_search, ctrl_mn, ctrl_filters, ctrl_analytics, ctrl_random, ctrl_queue, ctrl_help = st.columns([3.8, 1.35, 1.05, 1.25, 1.15, 1.1, 0.85])
+ctrl_search, ctrl_mn, ctrl_filters, ctrl_analytics, ctrl_random, ctrl_queue, ctrl_help = st.columns([3.7, 1.45, 1.05, 1.25, 1.15, 1.1, 0.85])
 
 with ctrl_search:
     search_query = st.text_input(
@@ -921,7 +942,7 @@ with ctrl_search:
     )
 
 with ctrl_mn:
-    mn_label = f"🇲🇳 Mongolia ({mn_episodes})" if not qp_mn_active else "🇲🇳 Mongolia ✓"
+    mn_label = f"🇲🇳 MN ({format_views(mn_episodes)})" if not qp_mn_active else "🇲🇳 MN ✓"
     if st.button(mn_label, use_container_width=True, key="btn_mn_toggle"):
         if qp_mn_active:
             if "mn" in st.query_params:
@@ -1018,7 +1039,7 @@ if desired_ch_key != qp_ch_key:
     else:
         st.query_params["ch"] = desired_ch_key
 
-filtered = df.copy()
+filtered = df
 
 if qp_mn_active:
     filtered = filtered[filtered["is_mongolian"]]
@@ -1028,8 +1049,7 @@ if selected_channel != "Featured":
     pattern = "|".join(keywords)
     mask = (
         filtered["title"].str.contains(pattern, case=False, na=False) |
-        filtered["tags"].str.contains(pattern, case=False, na=False) |
-        filtered["pitch"].str.contains(pattern, case=False, na=False)
+        filtered["tags"].str.contains(pattern, case=False, na=False)
     )
     filtered = filtered[mask]
 
@@ -1080,6 +1100,7 @@ is_default_home = (
     and sort_by == "Gem Score"
 )
 
+hero_ids = set()
 if is_default_home and len(filtered) >= 6:
     st.markdown(
         """
@@ -1094,36 +1115,11 @@ if is_default_home and len(filtered) >= 6:
     if len(breakout_pool) < 3:
         breakout_pool = filtered.head(6)
     picks = breakout_pool.head(3)
+    hero_ids = set(picks["video_id"].tolist())
     b_cols = st.columns(3)
     for idx, (_, row) in enumerate(picks.iterrows()):
         with b_cols[idx]:
-            avatar_url = row["channel_avatar"] or "https://www.gravatar.com/avatar/?d=mp"
-            mn_badge = '<span class="ep-badge-mn">🇲🇳 MN</span>' if row.get("is_mongolian", False) else ""
-            st.markdown(
-                f"""
-                <div class="ep-card">
-                    <div class="ep-thumb-wrap">
-                        <img src="{html.escape(str(row['thumbnail']))}" loading="lazy" />
-                        <span class="ep-badge-outlier">{row['outlier_ratio']:.1f}x breakout</span>
-                        {mn_badge}
-                        <span class="ep-duration">{format_duration(row['duration_min'])}</span>
-                    </div>
-                    <div class="ep-body">
-                        <div class="ep-channel-row">
-                            <img class="ep-avatar" src="{html.escape(str(avatar_url))}" />
-                            <span class="ep-channel-name">{html.escape(str(row['channel_title']))}</span>
-                        </div>
-                        <div class="ep-title">{html.escape(str(row['title']))}</div>
-                        <div class="ep-pitch">{html.escape(str(row['pitch']))}</div>
-                        <div class="ep-stats">
-                            <span>{format_views(int(row['views']))} views</span>
-                            <span class="stat-approval">{row['like_ratio']:.1f}% approval</span>
-                        </div>
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            render_episode_card(row, show_year=False)
             bc1, bc2 = st.columns([3, 1.3])
             with bc1:
                 if st.button("Watch", key=f"hero_watch_{row['video_id']}", use_container_width=True):
@@ -1147,20 +1143,22 @@ elif selected_channel != "Featured":
 else:
     header_label = "The Archive"
 
+archive_df = filtered[~filtered["video_id"].isin(hero_ids)] if hero_ids else filtered
+
 st.markdown(
     f"""
     <div class="section-header">
         <div class="section-title">{header_label}</div>
-        <div class="section-sub">{len(filtered):,} episodes matching</div>
+        <div class="section-sub">{len(archive_df):,} episodes matching</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-if filtered.empty:
+if archive_df.empty:
     st.info("No episodes matched those exact filters. Try broadening your runtime or clearing the search box.")
 else:
-    visible_df = filtered.head(st.session_state.page_limit)
+    visible_df = archive_df.head(st.session_state.page_limit)
     rows_list = list(visible_df.iterrows())
 
     for row_start in range(0, len(rows_list), 3):
@@ -1170,38 +1168,7 @@ else:
                 break
             _, row = rows_list[row_start + col_idx]
             with cols[col_idx]:
-                avatar_url = row["channel_avatar"] or "https://www.gravatar.com/avatar/?d=mp"
-                outlier_badge = (
-                    f'<span class="ep-badge-outlier">{row["outlier_ratio"]:.1f}x breakout</span>'
-                    if row["outlier_ratio"] >= 2.0
-                    else ""
-                )
-                mn_badge = '<span class="ep-badge-mn">🇲🇳 MN</span>' if row.get("is_mongolian", False) else ""
-                st.markdown(
-                    f"""
-                    <div class="ep-card">
-                        <div class="ep-thumb-wrap">
-                            <img src="{html.escape(str(row['thumbnail']))}" loading="lazy" />
-                            {outlier_badge}
-                            {mn_badge}
-                            <span class="ep-duration">{format_duration(row['duration_min'])}</span>
-                        </div>
-                        <div class="ep-body">
-                            <div class="ep-channel-row">
-                                <img class="ep-avatar" src="{html.escape(str(avatar_url))}" />
-                                <span class="ep-channel-name">{html.escape(str(row['channel_title']))}</span>
-                            </div>
-                            <div class="ep-title">{html.escape(str(row['title']))}</div>
-                            <div class="ep-pitch">{html.escape(str(row['pitch']))}</div>
-                            <div class="ep-stats">
-                                <span>{format_views(int(row['views']))} views · {int(row['release_year'])}</span>
-                                <span class="stat-approval">{row['like_ratio']:.1f}% approval</span>
-                            </div>
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
+                render_episode_card(row, show_year=True)
                 c1, c2 = st.columns([3, 1.3])
                 with c1:
                     if st.button("Watch", key=f"grid_watch_{row['video_id']}", use_container_width=True):
@@ -1216,11 +1183,11 @@ else:
                             st.session_state.watch_queue.append(row["video_id"])
                         st.rerun()
 
-    if len(filtered) > st.session_state.page_limit:
+    if len(archive_df) > st.session_state.page_limit:
         st.markdown("<div style='height:1rem;'></div>", unsafe_allow_html=True)
         _, mid_col, _ = st.columns([1.5, 1, 1.5])
         with mid_col:
-            remaining = len(filtered) - st.session_state.page_limit
+            remaining = len(archive_df) - st.session_state.page_limit
             if st.button(f"Load More ({min(18, remaining)} of {remaining:,} remaining)", use_container_width=True):
                 st.session_state.page_limit += 18
                 st.rerun()
