@@ -26,45 +26,61 @@ EDITORIAL_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {
-    --bg-base: #0c0d0f;
-    --bg-surface: #14161a;
-    --bg-elevated: #1c1f24;
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.16);
-    --text-primary: #f2f0ec;
-    --text-secondary: #9da3ae;
-    --text-muted: #686e7a;
-    --accent-amber: #e28743;
-    --accent-amber-dim: rgba(226, 135, 67, 0.14);
+    --bg-base: #0b0c0e;
+    --bg-surface: #13151a;
+    --bg-elevated: #1b1e25;
+    --border-subtle: rgba(255, 248, 238, 0.075);
+    --border-strong: rgba(255, 248, 238, 0.16);
+    --text-primary: #f4f1ea;
+    --text-secondary: #a6abb6;
+    --text-muted: #6c727f;
+    --accent-amber: #e68a45;
+    --accent-amber-soft: #f0a365;
+    --accent-amber-dim: rgba(230, 138, 69, 0.14);
     --accent-emerald: #34d399;
 }
 
+@keyframes cardFadeUp {
+    0% { opacity: 0; transform: translateY(10px) scale(0.99); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(230, 138, 69, 0.65); }
+    70% { box-shadow: 0 0 0 7px rgba(230, 138, 69, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(230, 138, 69, 0); }
+}
+
 .stApp {
-    background-color: var(--bg-base);
+    background:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(230, 138, 69, 0.085), transparent 70%),
+        radial-gradient(ellipse 50% 40% at 85% 20%, rgba(96, 165, 250, 0.035), transparent 65%),
+        var(--bg-base);
     color: var(--text-primary);
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-#MainMenu, footer, header, [data-testid="stToolbar"] {
+#MainMenu, footer, header, [data-testid="stToolbar"], [data-testid="stStatusWidget"] {
     visibility: hidden !important;
     height: 0 !important;
 }
 
 .block-container {
     max-width: 1320px !important;
-    padding-top: 1.75rem !important;
+    padding-top: 1.65rem !important;
     padding-bottom: 4rem !important;
 }
 
+/* Masthead */
 .masthead {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 1rem;
-    padding-bottom: 1.25rem;
+    padding-bottom: 1.2rem;
     border-bottom: 1px solid var(--border-subtle);
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.4rem;
 }
 .brand-group {
     display: flex;
@@ -73,11 +89,12 @@ EDITORIAL_CSS = """
 }
 .brand-title {
     font-family: 'Newsreader', Georgia, serif;
-    font-size: 2.35rem;
+    font-size: 2.4rem;
     font-weight: 500;
     letter-spacing: -0.025em;
     color: var(--text-primary);
     line-height: 1;
+    text-shadow: 0 2px 24px rgba(230, 138, 69, 0.16);
 }
 .brand-dot {
     color: var(--accent-amber);
@@ -85,15 +102,15 @@ EDITORIAL_CSS = """
 .on-air-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.45rem;
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.68rem;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
-    color: var(--accent-amber);
+    color: var(--accent-amber-soft);
     background: var(--accent-amber-dim);
-    border: 1px solid rgba(226, 135, 67, 0.32);
-    padding: 0.25rem 0.6rem;
+    border: 1px solid rgba(230, 138, 69, 0.34);
+    padding: 0.26rem 0.65rem;
     border-radius: 999px;
 }
 .pulse-dot {
@@ -101,82 +118,110 @@ EDITORIAL_CSS = """
     height: 6px;
     border-radius: 50%;
     background: var(--accent-amber);
-    box-shadow: 0 0 8px var(--accent-amber);
+    animation: pulseRing 2.2s infinite;
 }
 .masthead-meta {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 0.74rem;
+    font-size: 0.73rem;
     color: var(--text-secondary);
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.9rem;
+    gap: 0.85rem;
 }
 .masthead-meta span strong {
     color: var(--text-primary);
     font-weight: 500;
 }
 
+/* Search Input */
 .stTextInput > div > div > input {
-    background-color: var(--bg-surface) !important;
+    background-color: rgba(19, 21, 26, 0.88) !important;
     border: 1px solid var(--border-strong) !important;
     border-radius: 12px !important;
     color: var(--text-primary) !important;
-    font-size: 1rem !important;
-    padding: 0.78rem 1.1rem !important;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    font-size: 0.96rem !important;
+    padding: 0.76rem 1.1rem !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.stTextInput > div > div > input:hover {
+    border-color: rgba(255, 248, 238, 0.26) !important;
 }
 .stTextInput > div > div > input:focus {
+    background-color: var(--bg-surface) !important;
     border-color: var(--accent-amber) !important;
-    box-shadow: 0 0 0 3px rgba(226, 135, 67, 0.16) !important;
+    box-shadow: 0 0 0 3px rgba(230, 138, 69, 0.18), 0 8px 24px rgba(0, 0, 0, 0.35) !important;
 }
 .stTextInput > div > div > input::placeholder {
     color: var(--text-muted) !important;
 }
 
+/* Topic Pills */
 div[data-testid="stPills"] button {
-    background-color: var(--bg-surface) !important;
+    background-color: rgba(19, 21, 26, 0.82) !important;
     border: 1px solid var(--border-subtle) !important;
     color: var(--text-secondary) !important;
     border-radius: 999px !important;
     font-size: 0.82rem !important;
     font-weight: 500 !important;
-    padding: 0.32rem 0.9rem !important;
-    transition: all 0.16s ease;
+    padding: 0.34rem 0.95rem !important;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
 }
 div[data-testid="stPills"] button:hover {
     border-color: var(--border-strong) !important;
     color: var(--text-primary) !important;
+    background-color: var(--bg-elevated) !important;
+    transform: translateY(-1px);
+}
+div[data-testid="stPills"] button:active {
+    transform: scale(0.95) !important;
 }
 div[data-testid="stPills"] button[aria-pressed="true"] {
     background-color: var(--accent-amber-dim) !important;
     border-color: var(--accent-amber) !important;
-    color: var(--accent-amber) !important;
+    color: var(--accent-amber-soft) !important;
+    box-shadow: 0 0 16px rgba(230, 138, 69, 0.16);
 }
 
+/* Tactile Spring Buttons */
 .stButton > button, [data-testid="stPopover"] > button {
-    background-color: var(--bg-surface) !important;
+    background: linear-gradient(180deg, rgba(28, 31, 38, 0.92) 0%, rgba(19, 21, 26, 0.96) 100%) !important;
     border: 1px solid var(--border-subtle) !important;
     color: var(--text-primary) !important;
     border-radius: 10px !important;
     font-size: 0.82rem !important;
     font-weight: 500 !important;
-    transition: all 0.18s ease !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+    transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease !important;
 }
 .stButton > button:hover, [data-testid="stPopover"] > button:hover {
-    background-color: var(--bg-elevated) !important;
-    border-color: var(--border-strong) !important;
+    background: linear-gradient(180deg, rgba(36, 40, 49, 0.98) 0%, rgba(24, 27, 34, 0.98) 100%) !important;
+    border-color: rgba(230, 138, 69, 0.45) !important;
+    color: #fffaf3 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36), 0 0 14px rgba(230, 138, 69, 0.12) !important;
+}
+.stButton > button:active, [data-testid="stPopover"] > button:active {
+    transform: scale(0.95) translateY(0px) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(180deg, #e8914f 0%, #d47632 100%) !important;
+    border-color: #f0a365 !important;
+    color: #0c0d0f !important;
+    font-weight: 600 !important;
 }
 
+/* Section Headers */
 .section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 1.65rem 0 1rem 0;
+    margin: 1.5rem 0 0.95rem 0;
 }
 .section-title {
     font-family: 'Newsreader', Georgia, serif;
-    font-size: 1.5rem;
+    font-size: 1.52rem;
     font-weight: 500;
     color: var(--text-primary);
     letter-spacing: -0.015em;
@@ -189,17 +234,21 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     letter-spacing: 0.06em;
 }
 
+/* Episode Cards */
 .ep-card {
-    background: var(--bg-surface);
+    background: linear-gradient(180deg, #15181e 0%, #111318 100%);
     border: 1px solid var(--border-subtle);
     border-radius: 14px;
     overflow: hidden;
-    transition: transform 0.2s ease, border-color 0.2s ease;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease, box-shadow 0.24s ease;
     margin-bottom: 0.55rem;
+    animation: cardFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .ep-card:hover {
-    transform: translateY(-2px);
-    border-color: var(--border-strong);
+    transform: translateY(-4px);
+    border-color: rgba(230, 138, 69, 0.38);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), 0 0 24px rgba(230, 138, 69, 0.08);
 }
 .ep-thumb-wrap {
     position: relative;
@@ -213,6 +262,11 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     height: 100%;
     object-fit: cover;
     display: block;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+}
+.ep-card:hover .ep-thumb-wrap img {
+    transform: scale(1.035);
+    filter: brightness(1.05);
 }
 .ep-duration {
     position: absolute;
@@ -234,13 +288,13 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     left: 8px;
     background: rgba(12, 13, 15, 0.88);
     backdrop-filter: blur(6px);
-    color: var(--accent-amber);
+    color: var(--accent-amber-soft);
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.68rem;
     font-weight: 500;
     padding: 2px 8px;
     border-radius: 6px;
-    border: 1px solid rgba(226, 135, 67, 0.4);
+    border: 1px solid rgba(230, 138, 69, 0.42);
 }
 .ep-badge-mn {
     position: absolute;
@@ -283,7 +337,7 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
 }
 .ep-title {
     font-family: 'Newsreader', Georgia, serif;
-    font-size: 1.12rem;
+    font-size: 1.13rem;
     font-weight: 500;
     line-height: 1.32;
     color: var(--text-primary);
@@ -293,6 +347,10 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     overflow: hidden;
     min-height: 2.95rem;
     margin-bottom: 0.45rem;
+    transition: color 0.2s ease;
+}
+.ep-card:hover .ep-title {
+    color: #fff8ee;
 }
 .ep-pitch {
     font-size: 0.8rem;
@@ -464,7 +522,7 @@ def classify_mongolian_fast(df: pd.DataFrame) -> pd.Series:
 @st.cache_resource(max_entries=1)
 def load_search_engine(file_mtime: float):
     if not os.path.exists(PARQUET_PATH):
-        return pd.DataFrame(), None, None
+        return pd.DataFrame(), None, None, pd.DataFrame()
 
     con = duckdb.connect()
     df = con.execute(
@@ -483,11 +541,19 @@ def load_search_engine(file_mtime: float):
             CAST(gem_score AS FLOAT) AS gem_score,
             thumbnail, tags, pitch
         FROM '{PARQUET_PATH}'
+        ORDER BY gem_score DESC
         """
     ).df()
     con.close()
 
     df["is_mongolian"] = classify_mongolian_fast(df)
+
+    # Pre-compute clean candidate pool once so Shuffle takes <15ms
+    curated_pool = df[
+        (~df["channel_country"].isin(BLOCKED_COUNTRIES))
+        & (df["like_ratio"] >= 3.0)
+        & (df["views"] >= 3_000)
+    ].head(3500).copy()
 
     corpus = (
         df["title"].fillna("") + " " +
@@ -504,7 +570,75 @@ def load_search_engine(file_mtime: float):
     tfidf_matrix = vectorizer.fit_transform(corpus)
     del corpus
     gc.collect()
-    return df, vectorizer, tfidf_matrix
+    return df, vectorizer, tfidf_matrix, curated_pool
+
+
+@st.cache_data(max_entries=12, show_spinner=False)
+def get_curated_rotation(_curated_pool: pd.DataFrame, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    rng = np.random.default_rng(seed)
+    clean = _curated_pool
+    if clean.empty:
+        return pd.DataFrame(), pd.DataFrame()
+
+    picks = []
+    used_cids = set()
+    used_vids = set()
+
+    def sample_slot(candidates: pd.DataFrame):
+        cand = candidates[~candidates["channel_id"].isin(used_cids)]
+        if cand.empty:
+            return
+        top_cand = cand.head(140)
+        capped_outlier = np.minimum(top_cand["outlier_ratio"].to_numpy(dtype=np.float64), 12.0)
+        approval = np.maximum(top_cand["like_ratio"].to_numpy(dtype=np.float64), 1.0)
+        weights = (approval ** 1.4) * np.log1p(capped_outlier)
+        weights = weights / weights.sum()
+        chosen_pos = int(rng.choice(len(top_cand), p=weights))
+        chosen = top_cand.iloc[chosen_pos]
+        picks.append(chosen)
+        used_cids.add(chosen["channel_id"])
+        used_vids.add(chosen["video_id"])
+
+    podcast_mask = (
+        (clean["duration_min"] >= 25)
+        & (clean["duration_min"] <= 160)
+        & (
+            clean["title"].str.contains(r"podcast|interview|conversation|episode|подкаст|ярилцлага|дугаар", case=False, na=False)
+            | clean["tags"].str.contains(r"podcast|interview|подкаст|ярилцлага", case=False, na=False)
+        )
+    )
+    sample_slot(clean[podcast_mask])
+
+    essay_mask = (
+        (~podcast_mask)
+        & (clean["duration_min"] >= 12)
+        & (clean["duration_min"] <= 65)
+        & (clean["outlier_ratio"] >= 1.8)
+    )
+    sample_slot(clean[essay_mask])
+
+    mn_mask = clean["is_mongolian"] == True
+    sample_slot(clean[mn_mask])
+
+    if len(picks) < 3:
+        for _ in range(3 - len(picks)):
+            sample_slot(clean)
+
+    hero_df = pd.DataFrame(picks) if picks else clean.head(3)
+
+    rest = clean[~clean["video_id"].isin(used_vids)]
+    diverse_top = rest.drop_duplicates(subset=["channel_id"], keep="first").head(720).copy()
+    if not diverse_top.empty:
+        jitter = rng.uniform(0.55, 1.45, size=len(diverse_top))
+        capped_out = np.minimum(diverse_top["outlier_ratio"].to_numpy(dtype=np.float64), 15.0)
+        diverse_top["_curated_score"] = (
+            (diverse_top["like_ratio"].to_numpy(dtype=np.float64) ** 1.25)
+            * np.log1p(capped_out)
+            * jitter
+        )
+        diverse_top = diverse_top.sort_values("_curated_score", ascending=False).drop(columns=["_curated_score"])
+
+    return hero_df, diverse_top
 
 
 def format_duration(minutes: float) -> str:
@@ -547,100 +681,6 @@ def make_safe_pitch(row: pd.Series) -> str:
     subs = format_views(int(row.get("channel_subs") or 0))
     ch = str(row.get("channel_title") or "Independent Creator")
     return html.escape(f"{dur_mins}-minute feature broadcast by {ch} ({subs} subscribers).")
-
-
-def curate_featured_broadcast(pool_df: pd.DataFrame, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """
-    Human-style editorial recommender that rotates every session / refresh:
-    - Picks 3 distinct-creator spotlights:
-      1) A high-approval long conversation / podcast episode
-      2) A breakout video essay / deep dive
-      3) A standout Mongolian episode
-    - Builds a fresh, diverse discovery stream underneath (1 episode per creator at top)
-      weighted by approval, balanced outlier boost, and recency.
-    """
-    rng = np.random.default_rng(seed)
-    clean = pool_df[
-        (~pool_df["channel_country"].isin(BLOCKED_COUNTRIES))
-        & (pool_df["like_ratio"] >= 3.0)
-        & (pool_df["views"] >= 3_000)
-    ]
-    if len(clean) < 30:
-        clean = pool_df
-
-    picks = []
-    used_cids = set()
-    used_vids = set()
-
-    def sample_slot(candidates: pd.DataFrame):
-        cand = candidates[~candidates["channel_id"].isin(used_cids)]
-        if cand.empty:
-            return
-        top_cand = cand.head(140)
-        capped_outlier = np.minimum(top_cand["outlier_ratio"].to_numpy(dtype=np.float64), 12.0)
-        approval = np.maximum(top_cand["like_ratio"].to_numpy(dtype=np.float64), 1.0)
-        weights = (approval ** 1.4) * np.log1p(capped_outlier)
-        weights = weights / weights.sum()
-        chosen_pos = int(rng.choice(len(top_cand), p=weights))
-        chosen = top_cand.iloc[chosen_pos]
-        picks.append(chosen)
-        used_cids.add(chosen["channel_id"])
-        used_vids.add(chosen["video_id"])
-
-    # Slot 1: Deep Conversation / Podcast Episode (25m - 160m)
-    podcast_mask = (
-        (clean["duration_min"] >= 25)
-        & (clean["duration_min"] <= 160)
-        & (
-            clean["title"].str.contains(r"podcast|interview|conversation|episode|подкаст|ярилцлага|дугаар", case=False, na=False)
-            | clean["tags"].str.contains(r"podcast|interview|подкаст|ярилцлага", case=False, na=False)
-        )
-    )
-    sample_slot(clean[podcast_mask].sort_values("gem_score", ascending=False))
-
-    # Slot 2: Breakout Video Essay / Documentary (12m - 65m, non-podcast)
-    essay_mask = (
-        (~podcast_mask)
-        & (clean["duration_min"] >= 12)
-        & (clean["duration_min"] <= 65)
-        & (clean["outlier_ratio"] >= 1.8)
-    )
-    sample_slot(clean[essay_mask].sort_values("gem_score", ascending=False))
-
-    # Slot 3: Authentic Mongolia Spotlight
-    mn_mask = clean["is_mongolian"] == True
-    sample_slot(clean[mn_mask].sort_values("gem_score", ascending=False))
-
-    # Fill any missing slot if filters narrowed the pool
-    if len(picks) < 3:
-        for _ in range(3 - len(picks)):
-            sample_slot(clean.sort_values("gem_score", ascending=False))
-
-    hero_df = pd.DataFrame(picks) if picks else pool_df.head(3)
-
-    # Build rotating, creator-diverse discovery stream for the archive below
-    rest = pool_df[~pool_df["video_id"].isin(used_vids)].copy()
-    diverse_top = (
-        rest.sort_values("gem_score", ascending=False)
-        .drop_duplicates(subset=["channel_id"], keep="first")
-        .head(900)
-        .copy()
-    )
-    if not diverse_top.empty:
-        jitter = rng.uniform(0.55, 1.45, size=len(diverse_top))
-        capped_out = np.minimum(diverse_top["outlier_ratio"].to_numpy(dtype=np.float64), 15.0)
-        diverse_top["_curated_score"] = (
-            (diverse_top["like_ratio"].to_numpy(dtype=np.float64) ** 1.25)
-            * np.log1p(capped_out)
-            * jitter
-        )
-        diverse_top = diverse_top.sort_values("_curated_score", ascending=False).drop(columns=["_curated_score"])
-        remainder = rest[~rest["video_id"].isin(set(diverse_top["video_id"]))]
-        stream_df = pd.concat([diverse_top, remainder], ignore_index=True)
-    else:
-        stream_df = rest
-
-    return hero_df, stream_df
 
 
 def render_episode_card(row: pd.Series, show_year: bool = False):
@@ -711,7 +751,7 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
             <div class="guide-box">
                 <div class="guide-step-num">01 · Rotating Broadcast</div>
                 <div class="guide-step-title">Fresh Picks Every Visit</div>
-                <div class="guide-step-desc">Each refresh curates a fresh podcast conversation, a breakout video essay, and a Mongolian spotlight—never a stale static list.</div>
+                <div class="guide-step-desc">Each refresh curates a fresh podcast conversation, a breakout video essay, and a Mongolian spotlight—or tap <strong>↻ Shuffle Picks</strong> anytime.</div>
             </div>
             <div class="guide-box">
                 <div class="guide-step-num">02 · Mongolia Broadcast</div>
@@ -786,10 +826,10 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
     st.markdown(
         f"""
         <div style="margin-top:1rem;">
-            <div style="font-family:'JetBrains Mono',monospace;font-size:0.74rem;color:#e28743;text-transform:uppercase;letter-spacing:0.06em;">
+            <div style="font-family:'JetBrains Mono',monospace;font-size:0.74rem;color:#e68a45;text-transform:uppercase;letter-spacing:0.06em;">
                 {html.escape(str(row['channel_title']))} · {int(row['channel_subs']):,} subscribers{mn_tag}
             </div>
-            <h2 style="font-family:'Newsreader',Georgia,serif;font-weight:500;font-size:1.65rem;margin:0.25rem 0 0.5rem 0;color:#f2f0ec;">
+            <h2 style="font-family:'Newsreader',Georgia,serif;font-weight:500;font-size:1.65rem;margin:0.25rem 0 0.5rem 0;color:#f4f1ea;">
                 {html.escape(str(row['title']))}
             </h2>
         </div>
@@ -806,7 +846,7 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
             </div>
             <div>
                 <div class="signal-label">Outlier Multiplier</div>
-                <div class="signal-val" style="color:#e28743;">{row['outlier_ratio']:.1f}x channel avg</div>
+                <div class="signal-val" style="color:#e68a45;">{row['outlier_ratio']:.1f}x channel avg</div>
             </div>
             <div>
                 <div class="signal-label">Smoothed Approval</div>
@@ -844,7 +884,7 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
 
     if tfidf_mat is not None:
         st.markdown(
-            "<div style='font-family:\"Newsreader\",serif;font-size:1.2rem;margin:1.25rem 0 0.65rem 0;color:#f2f0ec;'>More Like This</div>",
+            "<div style='font-family:\"Newsreader\",serif;font-size:1.2rem;margin:1.25rem 0 0.65rem 0;color:#f4f1ea;'>More Like This</div>",
             unsafe_allow_html=True,
         )
         sims = linear_kernel(tfidf_mat[row_idx : row_idx + 1], tfidf_mat).flatten()
@@ -855,10 +895,10 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
             with rel_cols[idx_pos]:
                 st.markdown(
                     f"""
-                    <div style="background:#14161a;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:0.65rem;">
+                    <div style="background:#13151a;border:1px solid rgba(255,248,238,0.08);border-radius:10px;padding:0.65rem;">
                         <img src="{html.escape(str(rel['thumbnail']))}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;margin-bottom:0.45rem;" />
-                        <div style="font-size:0.72rem;color:#9da3ae;font-weight:600;">{html.escape(str(rel['channel_title']))}</div>
-                        <div style="font-family:'Newsreader',serif;font-size:0.95rem;color:#f2f0ec;line-height:1.3;margin:0.2rem 0 0.4rem 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                        <div style="font-size:0.72rem;color:#a6abb6;font-weight:600;">{html.escape(str(rel['channel_title']))}</div>
+                        <div style="font-family:'Newsreader',serif;font-size:0.95rem;color:#f4f1ea;line-height:1.3;margin:0.2rem 0 0.4rem 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
                             {html.escape(str(rel['title']))}
                         </div>
                     </div>
@@ -910,14 +950,14 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
             hover_data={"channel_title": True, "outlier_ratio": ":.1f", "like_ratio": ":.1f", "gem_score": ":.1f"},
             log_x=True,
             log_y=True,
-            color_discrete_map={"Mongolia": "#60a5fa", "Global": "#e28743"},
+            color_discrete_map={"Mongolia": "#60a5fa", "Global": "#e68a45"},
             title="Outlier Breakout Detection (Views vs. Baseline)",
             labels={"channel_median_views": "Channel Median Views (log)", "views": "Episode Views (log)"},
         )
         fig_scatter.update_layout(
-            paper_bgcolor="#14161a",
-            plot_bgcolor="#0c0d0f",
-            font=dict(color="#f2f0ec", size=12),
+            paper_bgcolor="#13151a",
+            plot_bgcolor="#0b0c0e",
+            font=dict(color="#f4f1ea", size=12),
             title=dict(font=dict(size=15), x=0.02, y=0.96),
             margin=dict(l=70, r=24, t=75, b=60),
             height=410,
@@ -942,9 +982,9 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
             labels={"duration_min": "Duration (Minutes)", "like_ratio": "Avg Approval (%)"},
         )
         fig_hist.update_layout(
-            paper_bgcolor="#14161a",
-            plot_bgcolor="#0c0d0f",
-            font=dict(color="#f2f0ec", size=12),
+            paper_bgcolor="#13151a",
+            plot_bgcolor="#0b0c0e",
+            font=dict(color="#f4f1ea", size=12),
             title=dict(font=dict(size=15), x=0.02, y=0.96),
             margin=dict(l=70, r=24, t=75, b=60),
             height=410,
@@ -984,9 +1024,9 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
         labels={"avg_gem": "Mean Gem Score", "Label": "", "max_outlier": "Peak Outlier (x)"},
     )
     fig_bar.update_layout(
-        paper_bgcolor="#14161a",
-        plot_bgcolor="#0c0d0f",
-        font=dict(color="#f2f0ec", size=12),
+        paper_bgcolor="#13151a",
+        plot_bgcolor="#0b0c0e",
+        font=dict(color="#f4f1ea", size=12),
         title=dict(font=dict(size=15), x=0.02, y=0.96),
         margin=dict(l=185, r=30, t=65, b=55),
         height=440,
@@ -997,7 +1037,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
 
 
 parquet_mtime = os.path.getmtime(PARQUET_PATH) if os.path.exists(PARQUET_PATH) else 0.0
-df, vectorizer, tfidf_matrix = load_search_engine(parquet_mtime)
+df, vectorizer, tfidf_matrix, curated_pool = load_search_engine(parquet_mtime)
 
 if df.empty:
     st.markdown(
@@ -1096,7 +1136,7 @@ with ctrl_analytics:
 
 with ctrl_random:
     if st.button("Random Tape", use_container_width=True, key="btn_random_tape"):
-        pool = df[df["is_mongolian"]] if qp_mn_active and mn_episodes > 0 else df
+        pool = df[df["is_mongolian"]] if qp_mn_active and mn_episodes > 0 else curated_pool
         pick = pool.head(400).sample(1).iloc[0]
         open_screening_room(pick["video_id"])
         st.rerun()
@@ -1156,42 +1196,6 @@ if desired_ch_key != qp_ch_key:
     else:
         st.query_params["ch"] = desired_ch_key
 
-filtered = df
-
-if qp_mn_active:
-    filtered = filtered[filtered["is_mongolian"]]
-
-if selected_channel != "Featured":
-    keywords = CHANNELS[selected_channel]
-    pattern = "|".join(keywords)
-    mask = (
-        filtered["title"].str.contains(pattern, case=False, na=False) |
-        filtered["tags"].str.contains(pattern, case=False, na=False)
-    )
-    filtered = filtered[mask]
-
-if duration_band == "Short Essay (5–20m)":
-    filtered = filtered[(filtered["duration_min"] >= 5) & (filtered["duration_min"] < 20)]
-elif duration_band == "Feature (20–60m)":
-    filtered = filtered[(filtered["duration_min"] >= 20) & (filtered["duration_min"] <= 60)]
-elif duration_band == "Deep Dive (60m+)":
-    filtered = filtered[filtered["duration_min"] > 60]
-
-if channel_size == "Micro (<50K subs)":
-    filtered = filtered[filtered["channel_subs"] < 50_000]
-elif channel_size == "Mid-Size (50K–500K)":
-    filtered = filtered[(filtered["channel_subs"] >= 50_000) & (filtered["channel_subs"] <= 500_000)]
-
-if outlier_only:
-    filtered = filtered[filtered["outlier_ratio"] >= 2.5]
-
-if st.session_state.show_analytics:
-    if filtered.empty:
-        st.info("No episodes match the current filters to visualize.")
-    else:
-        render_analytics_view(filtered, df)
-    st.stop()
-
 is_default_featured = (
     not search_query.strip()
     and selected_channel == "Featured"
@@ -1202,91 +1206,94 @@ is_default_featured = (
     and sort_by == "Curated Mix"
 )
 
-if search_query.strip() and vectorizer is not None:
-    q_vec = vectorizer.transform([search_query.strip()])
-    sim_scores = linear_kernel(q_vec, tfidf_matrix).flatten()
-    filtered = filtered.assign(_sim=sim_scores[filtered.index])
-    filtered = filtered[filtered["_sim"] > 0.04].copy()
-    filtered["_rank"] = (filtered["_sim"] * 100) + np.log1p(filtered["gem_score"]) * 4
-    archive_df = filtered.sort_values("_rank", ascending=False)
-elif is_default_featured and len(filtered) >= 6:
-    sh_left, sh_right = st.columns([4.8, 1])
-    with sh_left:
-        st.markdown(
-            """
-            <div class="section-header" style="margin-bottom:0.4rem;">
-                <div class="section-title">Curated Rotation · Handpicked For This Session</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with sh_right:
-        st.markdown("<div style='height:1.35rem;'></div>", unsafe_allow_html=True)
-        if st.button("↻ Shuffle Picks", use_container_width=True, key="btn_shuffle_featured"):
-            st.session_state.curation_seed = random.randint(1, 9_999_999)
-            st.session_state.page_limit = 18
-            st.rerun()
+if st.session_state.show_analytics:
+    filtered_for_stats = df
+    if qp_mn_active:
+        filtered_for_stats = filtered_for_stats[filtered_for_stats["is_mongolian"]]
+    if selected_channel != "Featured":
+        pattern = "|".join(CHANNELS[selected_channel])
+        filtered_for_stats = filtered_for_stats[
+            filtered_for_stats["title"].str.contains(pattern, case=False, na=False) |
+            filtered_for_stats["tags"].str.contains(pattern, case=False, na=False)
+        ]
+    if filtered_for_stats.empty:
+        st.info("No episodes match the current filters to visualize.")
+    else:
+        render_analytics_view(filtered_for_stats, df)
+    st.stop()
 
-    picks, archive_df = curate_featured_broadcast(filtered, st.session_state.curation_seed)
-    slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "MONGOLIA SPOTLIGHT"]
-    b_cols = st.columns(3)
-    for idx, (_, row) in enumerate(picks.iterrows()):
-        with b_cols[idx]:
-            tag = slot_labels[idx] if idx < len(slot_labels) else "FEATURED"
+
+@st.fragment
+def render_live_broadcast_and_grid(base_df: pd.DataFrame, is_curated_home: bool):
+    if is_curated_home:
+        sh_left, sh_right = st.columns([4.8, 1])
+        with sh_left:
             st.markdown(
-                f"<div style='font-family:\"JetBrains Mono\",monospace;font-size:0.66rem;color:#e28743;letter-spacing:0.08em;margin-bottom:0.35rem;'>{tag}</div>",
+                """
+                <div class="section-header" style="margin-bottom:0.4rem;">
+                    <div class="section-title">Curated Rotation · Handpicked For This Session</div>
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
-            render_episode_card(row, show_year=False)
-            bc1, bc2 = st.columns([3, 1.3])
-            with bc1:
-                if st.button("Watch", key=f"hero_watch_{row['video_id']}", use_container_width=True):
-                    open_screening_room(row["video_id"])
-                    st.rerun()
-            with bc2:
-                in_q = row["video_id"] in st.session_state.watch_queue
-                if st.button("✓ Saved" if in_q else "+ Save", key=f"hero_save_{row['video_id']}", use_container_width=True):
-                    if in_q:
-                        st.session_state.watch_queue.remove(row["video_id"])
-                    else:
-                        st.session_state.watch_queue.append(row["video_id"])
-                    st.rerun()
-else:
-    if sort_by in ("Curated Mix", "Gem Score"):
-        archive_df = filtered.sort_values("gem_score", ascending=False)
-    elif sort_by == "Breakout Multiplier":
-        archive_df = filtered.sort_values("outlier_ratio", ascending=False)
-    elif sort_by == "Highest Approval":
-        archive_df = filtered.sort_values("like_ratio", ascending=False)
-    elif sort_by == "Newest First":
-        archive_df = filtered.sort_values("published_at", ascending=False)
-    elif sort_by == "Longest Runtime":
-        archive_df = filtered.sort_values("duration_min", ascending=False)
+        with sh_right:
+            st.markdown("<div style='height:1.35rem;'></div>", unsafe_allow_html=True)
+            if st.button("↻ Shuffle Picks", use_container_width=True, key="btn_shuffle_featured"):
+                st.session_state.curation_seed = random.randint(1, 9_999_999)
+                st.session_state.page_limit = 18
+                st.rerun(scope="fragment")
+
+        picks, archive_df = get_curated_rotation(curated_pool, st.session_state.curation_seed)
+        slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "MONGOLIA SPOTLIGHT"]
+        b_cols = st.columns(3)
+        for idx, (_, row) in enumerate(picks.iterrows()):
+            with b_cols[idx]:
+                tag = slot_labels[idx] if idx < len(slot_labels) else "FEATURED"
+                st.markdown(
+                    f"<div style='font-family:\"JetBrains Mono\",monospace;font-size:0.66rem;color:#e68a45;letter-spacing:0.08em;margin-bottom:0.35rem;'>{tag}</div>",
+                    unsafe_allow_html=True,
+                )
+                render_episode_card(row, show_year=False)
+                bc1, bc2 = st.columns([3, 1.3])
+                with bc1:
+                    if st.button("Watch", key=f"hero_watch_{row['video_id']}", use_container_width=True):
+                        open_screening_room(row["video_id"])
+                        st.rerun()
+                with bc2:
+                    in_q = row["video_id"] in st.session_state.watch_queue
+                    if st.button("✓ Saved" if in_q else "+ Save", key=f"hero_save_{row['video_id']}", use_container_width=True):
+                        if in_q:
+                            st.session_state.watch_queue.remove(row["video_id"])
+                        else:
+                            st.session_state.watch_queue.append(row["video_id"])
+                        st.rerun(scope="fragment")
     else:
-        archive_df = filtered
+        archive_df = base_df
 
-if qp_mn_active:
-    header_label = f"Mongolia Broadcast ({len(archive_df):,} episodes)"
-elif search_query.strip():
-    header_label = f"Results for “{html.escape(search_query.strip())}”"
-elif selected_channel != "Featured":
-    header_label = selected_channel
-else:
-    header_label = "The Archive · Fresh Discovery Feed"
+    if qp_mn_active:
+        header_label = f"Mongolia Broadcast ({len(archive_df):,} episodes)"
+    elif search_query.strip():
+        header_label = f"Results for “{html.escape(search_query.strip())}”"
+    elif selected_channel != "Featured":
+        header_label = selected_channel
+    else:
+        header_label = "The Archive · Fresh Discovery Feed"
 
-st.markdown(
-    f"""
-    <div class="section-header">
-        <div class="section-title">{header_label}</div>
-        <div class="section-sub">{len(archive_df):,} episodes matching</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+    sub_count = f"{total_episodes:,} total indexed" if is_curated_home else f"{len(archive_df):,} episodes matching"
+    st.markdown(
+        f"""
+        <div class="section-header">
+            <div class="section-title">{header_label}</div>
+            <div class="section-sub">{sub_count}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-if archive_df.empty:
-    st.info("No episodes matched those exact filters. Try broadening your runtime or clearing the search box.")
-else:
+    if archive_df.empty:
+        st.info("No episodes matched those exact filters. Try broadening your runtime or clearing the search box.")
+        return
+
     visible_df = archive_df.head(st.session_state.page_limit)
     rows_list = list(visible_df.iterrows())
 
@@ -1310,16 +1317,63 @@ else:
                             st.session_state.watch_queue.remove(row["video_id"])
                         else:
                             st.session_state.watch_queue.append(row["video_id"])
-                        st.rerun()
+                        st.rerun(scope="fragment")
 
     if len(archive_df) > st.session_state.page_limit:
         st.markdown("<div style='height:1rem;'></div>", unsafe_allow_html=True)
         _, mid_col, _ = st.columns([1.5, 1, 1.5])
         with mid_col:
             remaining = len(archive_df) - st.session_state.page_limit
-            if st.button(f"Load More ({min(18, remaining)} of {remaining:,} remaining)", use_container_width=True):
+            if st.button(f"Load More ({min(18, remaining)} of {remaining:,} remaining)", use_container_width=True, key="btn_load_more"):
                 st.session_state.page_limit += 18
-                st.rerun()
+                st.rerun(scope="fragment")
+
+
+if is_default_featured:
+    render_live_broadcast_and_grid(df, is_curated_home=True)
+else:
+    filtered = df
+    if qp_mn_active:
+        filtered = filtered[filtered["is_mongolian"]]
+    if selected_channel != "Featured":
+        pattern = "|".join(CHANNELS[selected_channel])
+        filtered = filtered[
+            filtered["title"].str.contains(pattern, case=False, na=False) |
+            filtered["tags"].str.contains(pattern, case=False, na=False)
+        ]
+    if duration_band == "Short Essay (5–20m)":
+        filtered = filtered[(filtered["duration_min"] >= 5) & (filtered["duration_min"] < 20)]
+    elif duration_band == "Feature (20–60m)":
+        filtered = filtered[(filtered["duration_min"] >= 20) & (filtered["duration_min"] <= 60)]
+    elif duration_band == "Deep Dive (60m+)":
+        filtered = filtered[filtered["duration_min"] > 60]
+
+    if channel_size == "Micro (<50K subs)":
+        filtered = filtered[filtered["channel_subs"] < 50_000]
+    elif channel_size == "Mid-Size (50K–500K)":
+        filtered = filtered[(filtered["channel_subs"] >= 50_000) & (filtered["channel_subs"] <= 500_000)]
+
+    if outlier_only:
+        filtered = filtered[filtered["outlier_ratio"] >= 2.5]
+
+    if search_query.strip() and vectorizer is not None:
+        q_vec = vectorizer.transform([search_query.strip()])
+        sim_scores = linear_kernel(q_vec, tfidf_matrix).flatten()
+        filtered = filtered.assign(_sim=sim_scores[filtered.index])
+        filtered = filtered[filtered["_sim"] > 0.04].copy()
+        filtered["_rank"] = (filtered["_sim"] * 100) + np.log1p(filtered["gem_score"]) * 4
+        filtered = filtered.sort_values("_rank", ascending=False)
+    else:
+        if sort_by == "Breakout Multiplier":
+            filtered = filtered.sort_values("outlier_ratio", ascending=False)
+        elif sort_by == "Highest Approval":
+            filtered = filtered.sort_values("like_ratio", ascending=False)
+        elif sort_by == "Newest First":
+            filtered = filtered.sort_values("published_at", ascending=False)
+        elif sort_by == "Longest Runtime":
+            filtered = filtered.sort_values("duration_min", ascending=False)
+
+    render_live_broadcast_and_grid(filtered, is_curated_home=False)
 
 if st.session_state.active_video_id:
     render_screening_room(st.session_state.active_video_id, df, tfidf_matrix)
