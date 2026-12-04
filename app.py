@@ -726,7 +726,7 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
 
     if tfidf_mat is not None:
         st.markdown(
-            "<div style='font-family:"Newsreader",serif;font-size:1.2rem;margin:1.25rem 0 0.65rem 0;color:#f2f0ec;'>More Like This</div>",
+            "<div style='font-family:\"Newsreader\",serif;font-size:1.2rem;margin:1.25rem 0 0.65rem 0;color:#f2f0ec;'>More Like This</div>",
             unsafe_allow_html=True,
         )
         sims = linear_kernel(tfidf_mat[row_idx : row_idx + 1], tfidf_mat).flatten()
