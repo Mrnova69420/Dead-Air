@@ -2,6 +2,7 @@ import os
 import re
 import gc
 import html
+import random
 from datetime import datetime, timezone
 import duckdb
 import numpy as np
@@ -384,6 +385,8 @@ if "welcome_dismissed" not in st.session_state:
     st.session_state.welcome_dismissed = False
 if "show_analytics" not in st.session_state:
     st.session_state.show_analytics = False
+if "curation_seed" not in st.session_state:
+    st.session_state.curation_seed = random.randint(1, 9_999_999)
 
 QP_KEY_TO_CHANNEL = {
     "Featured": "Featured",
@@ -546,6 +549,100 @@ def make_safe_pitch(row: pd.Series) -> str:
     return html.escape(f"{dur_mins}-minute feature broadcast by {ch} ({subs} subscribers).")
 
 
+def curate_featured_broadcast(pool_df: pd.DataFrame, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Human-style editorial recommender that rotates every session / refresh:
+    - Picks 3 distinct-creator spotlights:
+      1) A high-approval long conversation / podcast episode
+      2) A breakout video essay / deep dive
+      3) A standout Mongolian episode
+    - Builds a fresh, diverse discovery stream underneath (1 episode per creator at top)
+      weighted by approval, balanced outlier boost, and recency.
+    """
+    rng = np.random.default_rng(seed)
+    clean = pool_df[
+        (~pool_df["channel_country"].isin(BLOCKED_COUNTRIES))
+        & (pool_df["like_ratio"] >= 3.0)
+        & (pool_df["views"] >= 3_000)
+    ]
+    if len(clean) < 30:
+        clean = pool_df
+
+    picks = []
+    used_cids = set()
+    used_vids = set()
+
+    def sample_slot(candidates: pd.DataFrame):
+        cand = candidates[~candidates["channel_id"].isin(used_cids)]
+        if cand.empty:
+            return
+        top_cand = cand.head(140)
+        capped_outlier = np.minimum(top_cand["outlier_ratio"].to_numpy(dtype=np.float64), 12.0)
+        approval = np.maximum(top_cand["like_ratio"].to_numpy(dtype=np.float64), 1.0)
+        weights = (approval ** 1.4) * np.log1p(capped_outlier)
+        weights = weights / weights.sum()
+        chosen_pos = int(rng.choice(len(top_cand), p=weights))
+        chosen = top_cand.iloc[chosen_pos]
+        picks.append(chosen)
+        used_cids.add(chosen["channel_id"])
+        used_vids.add(chosen["video_id"])
+
+    # Slot 1: Deep Conversation / Podcast Episode (25m - 160m)
+    podcast_mask = (
+        (clean["duration_min"] >= 25)
+        & (clean["duration_min"] <= 160)
+        & (
+            clean["title"].str.contains(r"podcast|interview|conversation|episode|подкаст|ярилцлага|дугаар", case=False, na=False)
+            | clean["tags"].str.contains(r"podcast|interview|подкаст|ярилцлага", case=False, na=False)
+        )
+    )
+    sample_slot(clean[podcast_mask].sort_values("gem_score", ascending=False))
+
+    # Slot 2: Breakout Video Essay / Documentary (12m - 65m, non-podcast)
+    essay_mask = (
+        (~podcast_mask)
+        & (clean["duration_min"] >= 12)
+        & (clean["duration_min"] <= 65)
+        & (clean["outlier_ratio"] >= 1.8)
+    )
+    sample_slot(clean[essay_mask].sort_values("gem_score", ascending=False))
+
+    # Slot 3: Authentic Mongolia Spotlight
+    mn_mask = clean["is_mongolian"] == True
+    sample_slot(clean[mn_mask].sort_values("gem_score", ascending=False))
+
+    # Fill any missing slot if filters narrowed the pool
+    if len(picks) < 3:
+        for _ in range(3 - len(picks)):
+            sample_slot(clean.sort_values("gem_score", ascending=False))
+
+    hero_df = pd.DataFrame(picks) if picks else pool_df.head(3)
+
+    # Build rotating, creator-diverse discovery stream for the archive below
+    rest = pool_df[~pool_df["video_id"].isin(used_vids)].copy()
+    diverse_top = (
+        rest.sort_values("gem_score", ascending=False)
+        .drop_duplicates(subset=["channel_id"], keep="first")
+        .head(900)
+        .copy()
+    )
+    if not diverse_top.empty:
+        jitter = rng.uniform(0.55, 1.45, size=len(diverse_top))
+        capped_out = np.minimum(diverse_top["outlier_ratio"].to_numpy(dtype=np.float64), 15.0)
+        diverse_top["_curated_score"] = (
+            (diverse_top["like_ratio"].to_numpy(dtype=np.float64) ** 1.25)
+            * np.log1p(capped_out)
+            * jitter
+        )
+        diverse_top = diverse_top.sort_values("_curated_score", ascending=False).drop(columns=["_curated_score"])
+        remainder = rest[~rest["video_id"].isin(set(diverse_top["video_id"]))]
+        stream_df = pd.concat([diverse_top, remainder], ignore_index=True)
+    else:
+        stream_df = rest
+
+    return hero_df, stream_df
+
+
 def render_episode_card(row: pd.Series, show_year: bool = False):
     avatar_url = html.escape(str(row["channel_avatar"] or "https://www.gravatar.com/avatar/?d=mp"))
     thumb_url = html.escape(str(row["thumbnail"] or ""))
@@ -558,7 +655,7 @@ def render_episode_card(row: pd.Series, show_year: bool = False):
         if row["outlier_ratio"] >= 2.0
         else ""
     )
-    mn_badge = '<span class="ep-badge-mn">🇲🇳 MN</span>' if row.get("is_mongolian", False) else ""
+    mn_badge = '<span class="ep-badge-mn">MN</span>' if row.get("is_mongolian", False) else ""
     year_suffix = f" · {int(row['release_year'])}" if show_year else ""
 
     card_html = (
@@ -612,14 +709,14 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
         st.markdown(
             """
             <div class="guide-box">
-                <div class="guide-step-num">01 · Outlier Detection</div>
-                <div class="guide-step-title">Spot Breakout Episodes</div>
-                <div class="guide-step-desc">Every episode is benchmarked against its creator's median views. Badges like <strong>8.4x breakout</strong> highlight videos that resonated far beyond a channel's usual audience.</div>
+                <div class="guide-step-num">01 · Rotating Broadcast</div>
+                <div class="guide-step-title">Fresh Picks Every Visit</div>
+                <div class="guide-step-desc">Each refresh curates a fresh podcast conversation, a breakout video essay, and a Mongolian spotlight—never a stale static list.</div>
             </div>
             <div class="guide-box">
                 <div class="guide-step-num">02 · Mongolia Broadcast</div>
-                <div class="guide-step-title">Dedicated 🇲🇳 Filter</div>
-                <div class="guide-step-desc">Toggle the <strong>🇲🇳 MN</strong> pill to isolate authentic Mongolian podcasts, interviews, and deep dives filtered by a linguistic classifier.</div>
+                <div class="guide-step-title">Dedicated MN Filter</div>
+                <div class="guide-step-desc">Toggle the <strong>Mongolia</strong> button in the toolbar to isolate authentic Mongolian podcasts, interviews, and deep dives.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -630,12 +727,12 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
             <div class="guide-box">
                 <div class="guide-step-num">03 · Screening Room & Related</div>
                 <div class="guide-step-title">Watch & Chain Discoveries</div>
-                <div class="guide-step-desc">Click <strong>Watch</strong> on any card to open the distraction-free player alongside TF-IDF cosine-similar recommendations from independent creators.</div>
+                <div class="guide-step-desc">Click <strong>Watch</strong> on any card to open the distraction-free player alongside TF-IDF cosine-similar recommendations.</div>
             </div>
             <div class="guide-box">
                 <div class="guide-step-num">04 · Vault Analytics</div>
                 <div class="guide-step-title">Interactive Data Insights</div>
-                <div class="guide-step-desc">Click <strong>📊 Analytics</strong> in the toolbar to explore interactive Plotly charts comparing outlier multipliers, runtime approval, and creator distributions.</div>
+                <div class="guide-step-desc">Click <strong>Analytics</strong> in the toolbar to inspect interactive Plotly charts of outlier multipliers, runtime approval, and top creators.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -648,17 +745,17 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
             st.query_params["onboarded"] = "1"
             st.rerun()
     with b2:
-        if st.button("🇲🇳 Browse Mongolia", use_container_width=True, key="welcome_mn"):
+        if st.button("Browse Mongolia", use_container_width=True, key="welcome_mn"):
             st.session_state.welcome_dismissed = True
             st.query_params["onboarded"] = "1"
             st.query_params["mn"] = "1"
             st.rerun()
     with b3:
-        if st.button("🎲 Surprise Tape", use_container_width=True, key="welcome_rand"):
+        if st.button("Surprise Tape", use_container_width=True, key="welcome_rand"):
             st.session_state.welcome_dismissed = True
             st.query_params["onboarded"] = "1"
             if not df.empty:
-                pick = df.head(250).sample(1).iloc[0]
+                pick = df.head(400).sample(1).iloc[0]
                 open_screening_room(pick["video_id"])
             st.rerun()
 
@@ -685,7 +782,7 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
         unsafe_allow_html=True,
     )
 
-    mn_tag = " · 🇲🇳 MONGOLIA" if row.get("is_mongolian", False) else ""
+    mn_tag = " · MONGOLIA" if row.get("is_mongolian", False) else ""
     st.markdown(
         f"""
         <div style="margin-top:1rem;">
@@ -773,16 +870,22 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
                     st.rerun()
 
 
-def render_analytics_drawer(view_df: pd.DataFrame, full_df: pd.DataFrame):
-    st.markdown(
-        """
-        <div class="section-header" style="margin-top:0.5rem;">
-            <div class="section-title">Vault Analytics & Algorithmic Telemetry</div>
-            <div class="section-sub">Interactive Plotly Explorer · Live Dataset</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
+    head_left, head_right = st.columns([4.5, 1])
+    with head_left:
+        st.markdown(
+            """
+            <div class="section-header" style="margin-top:0.25rem;margin-bottom:0.5rem;">
+                <div class="section-title">Vault Analytics & Algorithmic Telemetry</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with head_right:
+        st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+        if st.button("← Back to Archive", use_container_width=True, key="btn_close_analytics"):
+            st.session_state.show_analytics = False
+            st.rerun()
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Filtered Episodes", f"{len(view_df):,}", f"of {len(full_df):,} total")
@@ -790,10 +893,12 @@ def render_analytics_drawer(view_df: pd.DataFrame, full_df: pd.DataFrame):
     m3.metric("Avg Bayesian Approval", f"{view_df['like_ratio'].mean():.2f}%", "Prior-smoothed")
     m4.metric("Median Runtime", f"{view_df['duration_min'].median():.0f} min", f"{int(full_df['is_mongolian'].sum()):,} MN episodes")
 
-    sample_df = view_df.head(600).copy()
-    sample_df["Segment"] = np.where(sample_df["is_mongolian"], "🇲🇳 Mongolia", "🌐 Global")
+    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
-    c_left, c_right = st.columns(2)
+    sample_df = view_df.head(600).copy()
+    sample_df["Segment"] = np.where(sample_df["is_mongolian"], "Mongolia", "Global")
+
+    c_left, c_right = st.columns(2, gap="large")
     with c_left:
         fig_scatter = px.scatter(
             sample_df,
@@ -805,43 +910,51 @@ def render_analytics_drawer(view_df: pd.DataFrame, full_df: pd.DataFrame):
             hover_data={"channel_title": True, "outlier_ratio": ":.1f", "like_ratio": ":.1f", "gem_score": ":.1f"},
             log_x=True,
             log_y=True,
-            color_discrete_map={"🇲🇳 Mongolia": "#60a5fa", "🌐 Global": "#e28743"},
-            title="Outlier Breakout Detection (Views vs. Channel Baseline)",
+            color_discrete_map={"Mongolia": "#60a5fa", "Global": "#e28743"},
+            title="Outlier Breakout Detection (Views vs. Baseline)",
             labels={"channel_median_views": "Channel Median Views (log)", "views": "Episode Views (log)"},
         )
         fig_scatter.update_layout(
             paper_bgcolor="#14161a",
             plot_bgcolor="#0c0d0f",
-            font_color="#f2f0ec",
-            margin=dict(l=20, r=20, t=45, b=20),
-            height=360,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            font=dict(color="#f2f0ec", size=12),
+            title=dict(font=dict(size=15), x=0.02, y=0.96),
+            margin=dict(l=70, r=24, t=75, b=60),
+            height=410,
+            xaxis=dict(automargin=True, gridcolor="rgba(255,255,255,0.06)"),
+            yaxis=dict(automargin=True, gridcolor="rgba(255,255,255,0.06)"),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title_text=""),
         )
         st.plotly_chart(fig_scatter, use_container_width=True, theme=None)
 
     with c_right:
+        capped_dur = sample_df[sample_df["duration_min"] <= 240]
         fig_hist = px.histogram(
-            sample_df,
+            capped_dur,
             x="duration_min",
             y="like_ratio",
             histfunc="avg",
             color="Segment",
             barmode="group",
-            nbins=20,
-            color_discrete_map={"🇲🇳 Mongolia": "#60a5fa", "🌐 Global": "#34d399"},
-            title="Average Bayesian Approval (%) by Episode Runtime",
+            nbins=16,
+            color_discrete_map={"Mongolia": "#60a5fa", "Global": "#34d399"},
+            title="Average Bayesian Approval (%) by Runtime",
             labels={"duration_min": "Duration (Minutes)", "like_ratio": "Avg Approval (%)"},
         )
         fig_hist.update_layout(
             paper_bgcolor="#14161a",
             plot_bgcolor="#0c0d0f",
-            font_color="#f2f0ec",
-            margin=dict(l=20, r=20, t=45, b=20),
-            height=360,
-            yaxis_title="Avg Bayesian Approval (%)",
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            font=dict(color="#f2f0ec", size=12),
+            title=dict(font=dict(size=15), x=0.02, y=0.96),
+            margin=dict(l=70, r=24, t=75, b=60),
+            height=410,
+            xaxis=dict(automargin=True, gridcolor="rgba(255,255,255,0.06)"),
+            yaxis=dict(automargin=True, title_text="Avg Approval (%)", gridcolor="rgba(255,255,255,0.06)"),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title_text=""),
         )
         st.plotly_chart(fig_hist, use_container_width=True, theme=None)
+
+    st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
 
     top_creators = (
         view_df.groupby(["channel_title", "is_mongolian"], as_index=False)
@@ -853,10 +966,11 @@ def render_analytics_drawer(view_df: pd.DataFrame, full_df: pd.DataFrame):
         .sort_values("avg_gem", ascending=False)
         .head(12)
     )
+    short_names = top_creators["channel_title"].astype(str).str.slice(0, 26)
     top_creators["Label"] = np.where(
         top_creators["is_mongolian"],
-        "🇲🇳 " + top_creators["channel_title"],
-        top_creators["channel_title"],
+        "[MN] " + short_names,
+        short_names,
     )
     fig_bar = px.bar(
         top_creators.iloc[::-1],
@@ -872,9 +986,12 @@ def render_analytics_drawer(view_df: pd.DataFrame, full_df: pd.DataFrame):
     fig_bar.update_layout(
         paper_bgcolor="#14161a",
         plot_bgcolor="#0c0d0f",
-        font_color="#f2f0ec",
-        margin=dict(l=20, r=20, t=45, b=20),
-        height=380,
+        font=dict(color="#f2f0ec", size=12),
+        title=dict(font=dict(size=15), x=0.02, y=0.96),
+        margin=dict(l=185, r=30, t=65, b=55),
+        height=440,
+        xaxis=dict(automargin=True, gridcolor="rgba(255,255,255,0.06)"),
+        yaxis=dict(automargin=True),
     )
     st.plotly_chart(fig_bar, use_container_width=True, theme=None)
 
@@ -942,7 +1059,7 @@ with ctrl_search:
     )
 
 with ctrl_mn:
-    mn_label = f"🇲🇳 MN ({format_views(mn_episodes)})" if not qp_mn_active else "🇲🇳 MN ✓"
+    mn_label = f"Mongolia ({format_views(mn_episodes)})" if not qp_mn_active else "Mongolia ✓"
     if st.button(mn_label, use_container_width=True, key="btn_mn_toggle"):
         if qp_mn_active:
             if "mn" in st.query_params:
@@ -956,7 +1073,7 @@ with ctrl_filters:
     with st.popover("Filters", use_container_width=True):
         sort_by = st.selectbox(
             "Sort episodes by",
-            ["Gem Score", "Breakout Multiplier", "Highest Approval", "Newest First", "Longest Runtime"],
+            ["Curated Mix", "Gem Score", "Breakout Multiplier", "Highest Approval", "Newest First", "Longest Runtime"],
             index=0,
         )
         duration_band = st.radio(
@@ -972,7 +1089,7 @@ with ctrl_filters:
         outlier_only = st.toggle("Breakout Outliers Only (≥2.5x)", value=False)
 
 with ctrl_analytics:
-    analytics_label = "📊 Analytics ✓" if st.session_state.show_analytics else "📊 Analytics"
+    analytics_label = "Analytics ✓" if st.session_state.show_analytics else "Analytics"
     if st.button(analytics_label, use_container_width=True, key="btn_analytics_toggle"):
         st.session_state.show_analytics = not st.session_state.show_analytics
         st.rerun()
@@ -980,7 +1097,7 @@ with ctrl_analytics:
 with ctrl_random:
     if st.button("Random Tape", use_container_width=True, key="btn_random_tape"):
         pool = df[df["is_mongolian"]] if qp_mn_active and mn_episodes > 0 else df
-        pick = pool.head(250).sample(1).iloc[0]
+        pick = pool.head(400).sample(1).iloc[0]
         open_screening_room(pick["video_id"])
         st.rerun()
 
@@ -1068,57 +1185,58 @@ elif channel_size == "Mid-Size (50K–500K)":
 if outlier_only:
     filtered = filtered[filtered["outlier_ratio"] >= 2.5]
 
-if search_query.strip() and vectorizer is not None:
-    q_vec = vectorizer.transform([search_query.strip()])
-    sim_scores = linear_kernel(q_vec, tfidf_matrix).flatten()
-    filtered = filtered.assign(_sim=sim_scores[filtered.index])
-    filtered = filtered[filtered["_sim"] > 0.04].copy()
-    filtered["_rank"] = (filtered["_sim"] * 100) + np.log1p(filtered["gem_score"]) * 4
-    filtered = filtered.sort_values("_rank", ascending=False)
-else:
-    if sort_by == "Gem Score":
-        filtered = filtered.sort_values("gem_score", ascending=False)
-    elif sort_by == "Breakout Multiplier":
-        filtered = filtered.sort_values("outlier_ratio", ascending=False)
-    elif sort_by == "Highest Approval":
-        filtered = filtered.sort_values("like_ratio", ascending=False)
-    elif sort_by == "Newest First":
-        filtered = filtered.sort_values("published_at", ascending=False)
-    elif sort_by == "Longest Runtime":
-        filtered = filtered.sort_values("duration_min", ascending=False)
+if st.session_state.show_analytics:
+    if filtered.empty:
+        st.info("No episodes match the current filters to visualize.")
+    else:
+        render_analytics_view(filtered, df)
+    st.stop()
 
-if st.session_state.show_analytics and not filtered.empty:
-    render_analytics_drawer(filtered, df)
-
-is_default_home = (
+is_default_featured = (
     not search_query.strip()
     and selected_channel == "Featured"
     and not qp_mn_active
     and duration_band == "All Lengths"
     and channel_size == "All Creators"
     and not outlier_only
-    and sort_by == "Gem Score"
+    and sort_by == "Curated Mix"
 )
 
-hero_ids = set()
-if is_default_home and len(filtered) >= 6:
-    st.markdown(
-        """
-        <div class="section-header">
-            <div class="section-title">Tonight's Broadcast · Breakout Essays</div>
-            <div class="section-sub">High-approval videos outperforming channel baselines</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    breakout_pool = filtered[filtered["outlier_ratio"] >= 2.0].head(12)
-    if len(breakout_pool) < 3:
-        breakout_pool = filtered.head(6)
-    picks = breakout_pool.head(3)
-    hero_ids = set(picks["video_id"].tolist())
+if search_query.strip() and vectorizer is not None:
+    q_vec = vectorizer.transform([search_query.strip()])
+    sim_scores = linear_kernel(q_vec, tfidf_matrix).flatten()
+    filtered = filtered.assign(_sim=sim_scores[filtered.index])
+    filtered = filtered[filtered["_sim"] > 0.04].copy()
+    filtered["_rank"] = (filtered["_sim"] * 100) + np.log1p(filtered["gem_score"]) * 4
+    archive_df = filtered.sort_values("_rank", ascending=False)
+elif is_default_featured and len(filtered) >= 6:
+    sh_left, sh_right = st.columns([4.8, 1])
+    with sh_left:
+        st.markdown(
+            """
+            <div class="section-header" style="margin-bottom:0.4rem;">
+                <div class="section-title">Curated Rotation · Handpicked For This Session</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with sh_right:
+        st.markdown("<div style='height:1.35rem;'></div>", unsafe_allow_html=True)
+        if st.button("↻ Shuffle Picks", use_container_width=True, key="btn_shuffle_featured"):
+            st.session_state.curation_seed = random.randint(1, 9_999_999)
+            st.session_state.page_limit = 18
+            st.rerun()
+
+    picks, archive_df = curate_featured_broadcast(filtered, st.session_state.curation_seed)
+    slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "MONGOLIA SPOTLIGHT"]
     b_cols = st.columns(3)
     for idx, (_, row) in enumerate(picks.iterrows()):
         with b_cols[idx]:
+            tag = slot_labels[idx] if idx < len(slot_labels) else "FEATURED"
+            st.markdown(
+                f"<div style='font-family:\"JetBrains Mono\",monospace;font-size:0.66rem;color:#e28743;letter-spacing:0.08em;margin-bottom:0.35rem;'>{tag}</div>",
+                unsafe_allow_html=True,
+            )
             render_episode_card(row, show_year=False)
             bc1, bc2 = st.columns([3, 1.3])
             with bc1:
@@ -1133,17 +1251,28 @@ if is_default_home and len(filtered) >= 6:
                     else:
                         st.session_state.watch_queue.append(row["video_id"])
                     st.rerun()
+else:
+    if sort_by in ("Curated Mix", "Gem Score"):
+        archive_df = filtered.sort_values("gem_score", ascending=False)
+    elif sort_by == "Breakout Multiplier":
+        archive_df = filtered.sort_values("outlier_ratio", ascending=False)
+    elif sort_by == "Highest Approval":
+        archive_df = filtered.sort_values("like_ratio", ascending=False)
+    elif sort_by == "Newest First":
+        archive_df = filtered.sort_values("published_at", ascending=False)
+    elif sort_by == "Longest Runtime":
+        archive_df = filtered.sort_values("duration_min", ascending=False)
+    else:
+        archive_df = filtered
 
 if qp_mn_active:
-    header_label = f"🇲🇳 Mongolia Broadcast ({len(filtered):,} episodes)"
+    header_label = f"Mongolia Broadcast ({len(archive_df):,} episodes)"
 elif search_query.strip():
     header_label = f"Results for “{html.escape(search_query.strip())}”"
 elif selected_channel != "Featured":
     header_label = selected_channel
 else:
-    header_label = "The Archive"
-
-archive_df = filtered[~filtered["video_id"].isin(hero_ids)] if hero_ids else filtered
+    header_label = "The Archive · Fresh Discovery Feed"
 
 st.markdown(
     f"""
