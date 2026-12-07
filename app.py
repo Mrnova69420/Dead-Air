@@ -18,7 +18,8 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-PARQUET_PATH = "episodes.parquet"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PARQUET_PATH = os.path.join(BASE_DIR, "episodes.parquet")
 
 EDITORIAL_CSS = """
 <style>
@@ -432,8 +433,6 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
 """
 st.markdown(EDITORIAL_CSS, unsafe_allow_html=True)
 
-if "watch_queue" not in st.session_state:
-    st.session_state.watch_queue = []
 if "page_limit" not in st.session_state:
     st.session_state.page_limit = 18
 if "active_video_id" not in st.session_state:
@@ -643,13 +642,24 @@ REQUIRED_COLS = [
 ]
 
 
-@st.cache_resource(max_entries=1)
-def load_search_engine(file_mtime: float):
-    if not os.path.exists(PARQUET_PATH):
-        return pd.DataFrame(), None, None, pd.DataFrame()
+def resolve_parquet_path() -> str:
+    if os.path.exists(PARQUET_PATH) and os.path.getsize(PARQUET_PATH) > 1024:
+        return PARQUET_PATH
+    if os.path.exists("episodes.parquet") and os.path.getsize("episodes.parquet") > 1024:
+        return "episodes.parquet"
+    for fname in os.listdir(BASE_DIR):
+        if fname.endswith(".parquet"):
+            candidate = os.path.join(BASE_DIR, fname)
+            if os.path.getsize(candidate) > 1024:
+                return candidate
+    return PARQUET_PATH
 
+
+@st.cache_resource(max_entries=1)
+def _build_search_engine_cached(parquet_file: str, file_mtime: float, file_size: int):
+    df = pd.DataFrame()
     try:
-        pf = pq.ParquetFile(PARQUET_PATH)
+        pf = pq.ParquetFile(parquet_file)
         available_cols = set(pf.schema_arrow.names)
         cols_to_read = [c for c in REQUIRED_COLS if c in available_cols]
 
@@ -661,15 +671,23 @@ def load_search_engine(file_mtime: float):
             except Exception:
                 continue
 
-        if not chunks:
-            return pd.DataFrame(), None, None, pd.DataFrame()
+        if chunks:
+            df = pd.concat(chunks, ignore_index=True)
+            del chunks
+            gc.collect()
+    except Exception:
+        pass
 
-        df = pd.concat(chunks, ignore_index=True)
-        del chunks
-        gc.collect()
-    except Exception as e:
-        st.error(f"Could not read `{PARQUET_PATH}`: {e}")
-        return pd.DataFrame(), None, None, pd.DataFrame()
+    if df.empty:
+        try:
+            df = pd.read_parquet(parquet_file)
+            keep_cols = [c for c in REQUIRED_COLS if c in df.columns]
+            df = df[keep_cols].copy()
+        except Exception as e:
+            return pd.DataFrame(), None, None, pd.DataFrame(), str(e)
+
+    if df.empty:
+        return pd.DataFrame(), None, None, pd.DataFrame(), "Parquet file contains 0 rows."
 
     defaults = {
         "channel_country": "",
@@ -729,7 +747,28 @@ def load_search_engine(file_mtime: float):
     tfidf_matrix = vectorizer.fit_transform(corpus)
     del corpus
     gc.collect()
-    return df, vectorizer, tfidf_matrix, blended_pool
+    return df, vectorizer, tfidf_matrix, blended_pool, None
+
+
+def load_search_engine():
+    parquet_file = resolve_parquet_path()
+    if not os.path.exists(parquet_file):
+        return pd.DataFrame(), None, None, pd.DataFrame(), "File `episodes.parquet` not found in repository."
+
+    stat_info = os.stat(parquet_file)
+    if stat_info.st_size < 1024:
+        return (
+            pd.DataFrame(),
+            None,
+            None,
+            pd.DataFrame(),
+            f"`episodes.parquet` is {stat_info.st_size} bytes (likely a Git LFS pointer or unfinished write). Push the full Parquet binary or re-run `harvester.py`.",
+        )
+
+    df, vec, mat, pool, err = _build_search_engine_cached(parquet_file, stat_info.st_mtime, stat_info.st_size)
+    if df.empty:
+        _build_search_engine_cached.clear()
+    return df, vec, mat, pool, err
 
 
 def filter_by_topic(target_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
@@ -917,7 +956,6 @@ def mark_welcome_seen():
 
 @st.dialog("Welcome to Dead Air", width="large", on_dismiss=mark_welcome_seen)
 def render_welcome_dialog(total_episodes: int, total_channels: int):
-    # Mark seen immediately so closing via X or backdrop never re-triggers it on subsequent reruns
     mark_welcome_seen()
 
     st.markdown(
@@ -1036,23 +1074,14 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
         unsafe_allow_html=True,
     )
 
-    a1, a2, a3 = st.columns([1.2, 1.2, 1])
+    a1, a2 = st.columns([1.4, 1])
     with a1:
-        in_q = video_id in st.session_state.watch_queue
-        btn_label = "✓ Saved in Queue" if in_q else "+ Save to Queue"
-        if st.button(btn_label, key=f"dlg_q_{video_id}", use_container_width=True):
-            if in_q:
-                st.session_state.watch_queue.remove(video_id)
-            else:
-                st.session_state.watch_queue.append(video_id)
-            st.rerun()
-    with a2:
         st.link_button(
             "Open on YouTube ↗",
             f"https://www.youtube.com/watch?v={video_id}",
             use_container_width=True,
         )
-    with a3:
+    with a2:
         if st.button("Close Player", key=f"dlg_close_{video_id}", use_container_width=True):
             clear_watch_qp()
             st.rerun()
@@ -1206,8 +1235,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
     st.plotly_chart(fig_bar, use_container_width=True, theme=None)
 
 
-parquet_mtime = os.path.getmtime(PARQUET_PATH) if os.path.exists(PARQUET_PATH) else 0.0
-df, vectorizer, tfidf_matrix, blended_pool = load_search_engine(parquet_mtime)
+df, vectorizer, tfidf_matrix, blended_pool, load_err = load_search_engine()
 
 if df.empty:
     st.markdown(
@@ -1221,7 +1249,10 @@ if df.empty:
         """,
         unsafe_allow_html=True,
     )
-    st.info("The archive vault (`episodes.parquet`) is currently empty. Run `python harvester.py` to populate your first batch of independent episodes.")
+    st.info(f"The archive vault (`episodes.parquet`) is currently unavailable. {load_err or 'Run `python harvester.py` to populate your first batch of independent episodes.'}")
+    if st.button("Retry Loading Vault", type="primary"):
+        _build_search_engine_cached.clear()
+        st.rerun()
     st.stop()
 
 qp_v = st.query_params.get("v", None)
@@ -1252,7 +1283,7 @@ qp_query = st.query_params.get("q", "")
 qp_ch_key = st.query_params.get("ch", "All")
 default_channel = QP_KEY_TO_CHANNEL.get(qp_ch_key, "All")
 
-ctrl_search, ctrl_filters, ctrl_analytics, ctrl_random, ctrl_queue, ctrl_help = st.columns([4.8, 1.05, 1.2, 1.15, 1.1, 0.85])
+ctrl_search, ctrl_filters, ctrl_analytics, ctrl_random, ctrl_help = st.columns([5.3, 1.1, 1.25, 1.25, 0.95])
 
 with ctrl_search:
     search_query = st.text_input(
@@ -1297,30 +1328,6 @@ with ctrl_random:
         pick = pool.head(400).sample(1).iloc[0]
         open_screening_room(pick["video_id"])
         st.rerun()
-
-with ctrl_queue:
-    q_count = len(st.session_state.watch_queue)
-    with st.popover(f"Queue ({q_count})", use_container_width=True):
-        if q_count == 0:
-            st.caption("Your screening queue is empty. Click **+ Save** on any card to build a watchlist.")
-        else:
-            for q_vid in list(st.session_state.watch_queue):
-                q_row = df[df["video_id"] == q_vid]
-                if q_row.empty:
-                    continue
-                qr = q_row.iloc[0]
-                qc1, qc2 = st.columns([4, 1])
-                with qc1:
-                    if st.button(f"▶ {qr['title'][:42]}...", key=f"q_play_{q_vid}", use_container_width=True):
-                        open_screening_room(q_vid)
-                        st.rerun()
-                with qc2:
-                    if st.button("✕", key=f"q_rm_{q_vid}"):
-                        st.session_state.watch_queue.remove(q_vid)
-                        st.rerun()
-            if st.button("Clear Queue", use_container_width=True):
-                st.session_state.watch_queue = []
-                st.rerun()
 
 with ctrl_help:
     if st.button("? Guide", use_container_width=True, key="btn_open_guide"):
@@ -1402,19 +1409,9 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
                     unsafe_allow_html=True,
                 )
                 render_episode_card(row, show_year=False)
-                bc1, bc2 = st.columns([3, 1.3])
-                with bc1:
-                    if st.button("Watch", key=f"hero_watch_{row['video_id']}", use_container_width=True):
-                        open_screening_room(row["video_id"])
-                        st.rerun()
-                with bc2:
-                    in_q = row["video_id"] in st.session_state.watch_queue
-                    if st.button("✓ Saved" if in_q else "+ Save", key=f"hero_save_{row['video_id']}", use_container_width=True):
-                        if in_q:
-                            st.session_state.watch_queue.remove(row["video_id"])
-                        else:
-                            st.session_state.watch_queue.append(row["video_id"])
-                        st.rerun(scope="fragment")
+                if st.button("Watch", key=f"hero_watch_{row['video_id']}", use_container_width=True):
+                    open_screening_room(row["video_id"])
+                    st.rerun()
     else:
         archive_df = base_df
 
@@ -1451,19 +1448,9 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
             _, row = rows_list[row_start + col_idx]
             with cols[col_idx]:
                 render_episode_card(row, show_year=True)
-                c1, c2 = st.columns([3, 1.3])
-                with c1:
-                    if st.button("Watch", key=f"grid_watch_{row['video_id']}", use_container_width=True):
-                        open_screening_room(row["video_id"])
-                        st.rerun()
-                with c2:
-                    in_q = row["video_id"] in st.session_state.watch_queue
-                    if st.button("✓ Saved" if in_q else "+ Save", key=f"grid_save_{row['video_id']}", use_container_width=True):
-                        if in_q:
-                            st.session_state.watch_queue.remove(row["video_id"])
-                        else:
-                            st.session_state.watch_queue.append(row["video_id"])
-                        st.rerun(scope="fragment")
+                if st.button("Watch", key=f"grid_watch_{row['video_id']}", use_container_width=True):
+                    open_screening_room(row["video_id"])
+                    st.rerun()
 
     if len(archive_df) > st.session_state.page_limit:
         st.markdown("<div style='height:1rem;'></div>", unsafe_allow_html=True)
@@ -1518,7 +1505,6 @@ else:
 
     render_live_broadcast_and_grid(filtered, use_curated_rotation=False, active_topic=selected_channel)
 
-# Only open Welcome Guide once on first visit (never when opening a video link or after any interaction)
 if st.session_state.active_video_id:
     render_screening_room(st.session_state.active_video_id, df, tfidf_matrix)
 elif not st.session_state.welcome_shown and st.query_params.get("onboarded") != "1":
