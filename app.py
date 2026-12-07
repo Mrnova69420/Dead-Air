@@ -4,7 +4,7 @@ import gc
 import html
 import random
 from datetime import datetime, timezone
-import duckdb
+import pyarrow.parquet as pq
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -458,7 +458,6 @@ QP_KEY_TO_CHANNEL = {
 }
 CHANNEL_TO_QP_KEY = {v: k for k, v in QP_KEY_TO_CHANNEL.items()}
 
-# Word-boundary-safe bilingual topic filters so short tokens don't false-match substrings
 CHANNELS = {
     "All": None,
     "Science & Math": [
@@ -563,11 +562,6 @@ def classify_mongolian_fast(df: pd.DataFrame) -> pd.Series:
 
 
 def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
-    """
-    Normalizes engagement & breakout metrics within each audience cohort
-    (local vs global) so videos blend into one unified discovery stream
-    based on relative merit rather than audience-size skew.
-    """
     n = len(df)
     norm_score = np.zeros(n, dtype=np.float32)
 
@@ -593,29 +587,94 @@ def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
     return norm_score
 
 
+REQUIRED_COLS = [
+    "video_id",
+    "title",
+    "channel_id",
+    "channel_title",
+    "channel_avatar",
+    "channel_subs",
+    "channel_median_views",
+    "channel_country",
+    "thumbnail",
+    "views",
+    "like_ratio",
+    "outlier_ratio",
+    "gem_score",
+    "duration_min",
+    "release_year",
+    "published_at",
+    "pitch",
+    "tags",
+]
+
+
 @st.cache_resource(max_entries=1)
 def load_search_engine(file_mtime: float):
     if not os.path.exists(PARQUET_PATH):
         return pd.DataFrame(), None, None, pd.DataFrame()
 
-    con = duckdb.connect()
-    con.execute("SET memory_limit='350MB'; SET threads=2;")
-    df = con.execute(f"SELECT * FROM '{PARQUET_PATH}'").df()
-    con.close()
+    try:
+        pf = pq.ParquetFile(PARQUET_PATH)
+        available_cols = set(pf.schema_arrow.names)
+        cols_to_read = [c for c in REQUIRED_COLS if c in available_cols]
 
-    if "channel_country" not in df.columns:
-        df["channel_country"] = ""
-    else:
-        df["channel_country"] = df["channel_country"].fillna("").astype(str)
+        chunks = []
+        for rg_idx in range(pf.num_row_groups):
+            try:
+                tbl = pf.read_row_group(rg_idx, columns=cols_to_read)
+                chunks.append(tbl.to_pandas(self_destruct=True))
+            except Exception:
+                continue
+
+        if not chunks:
+            return pd.DataFrame(), None, None, pd.DataFrame()
+
+        df = pd.concat(chunks, ignore_index=True)
+        del chunks
+        gc.collect()
+    except Exception as e:
+        st.error(f"Could not read `{PARQUET_PATH}`: {e}")
+        return pd.DataFrame(), None, None, pd.DataFrame()
+
+    defaults = {
+        "channel_country": "",
+        "channel_avatar": "",
+        "thumbnail": "",
+        "pitch": "",
+        "tags": "",
+        "published_at": "",
+        "release_year": 2024,
+        "channel_subs": 0,
+        "channel_median_views": 1,
+        "views": 0,
+        "like_ratio": 0.0,
+        "outlier_ratio": 1.0,
+        "gem_score": 0.0,
+        "duration_min": 10.0,
+    }
+    for col, default_val in defaults.items():
+        if col not in df.columns:
+            df[col] = default_val
+        elif isinstance(default_val, str):
+            df[col] = df[col].fillna("").astype(str)
+        else:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(default_val)
+
+    # Compact string lengths & numeric dtypes to stay well inside 1GB RAM
+    df["pitch"] = df["pitch"].str.slice(0, 180)
+    df["tags"] = df["tags"].str.slice(0, 180)
+    df["like_ratio"] = df["like_ratio"].astype(np.float32)
+    df["outlier_ratio"] = df["outlier_ratio"].astype(np.float32)
+    df["gem_score"] = df["gem_score"].astype(np.float32)
+    df["duration_min"] = df["duration_min"].astype(np.float32)
 
     df["is_mongolian"] = classify_mongolian_fast(df)
     df["market_score"] = compute_market_normalized_score(df)
 
-    # Unified global + local sort by cohort-normalized quality score
     order_idx = np.argsort(-df["market_score"].to_numpy(dtype=np.float32))
     df = df.iloc[order_idx].reset_index(drop=True)
 
-    # Single blended candidate pool mixing international and Mongolian videos naturally
     clean_base = df[
         (~df["channel_country"].isin(BLOCKED_COUNTRIES))
         & (df["views"] >= 2_500)
@@ -629,7 +688,7 @@ def load_search_engine(file_mtime: float):
     )
     vectorizer = TfidfVectorizer(
         stop_words="english",
-        max_features=6000,
+        max_features=5000,
         ngram_range=(1, 1),
         min_df=3,
         dtype=np.float32,
@@ -676,7 +735,6 @@ def get_curated_rotation(
         used_cids.add(chosen["channel_id"])
         used_vids.add(chosen["video_id"])
 
-    # Slot 1: Deep Conversation / Podcast (from unified blended pool)
     podcast_pat = COMPILED_CHANNEL_PATTERNS["Podcasts & Talks"]
     pod_cand = pool[
         (pool["duration_min"] >= 25)
@@ -685,7 +743,6 @@ def get_curated_rotation(
     ]
     sample_slot(pod_cand if not pod_cand.empty else pool)
 
-    # Slot 2: Breakout Video Essay / Documentary (12-65 min)
     essay_cand = pool[
         (pool["duration_min"] >= 12)
         & (pool["duration_min"] <= 65)
@@ -693,7 +750,6 @@ def get_curated_rotation(
     ]
     sample_slot(essay_cand if not essay_cand.empty else pool)
 
-    # Slot 3: Wildcard Hidden Gem (any runtime/region from blended pool)
     sample_slot(pool)
 
     if len(picks) < 3:
@@ -702,7 +758,6 @@ def get_curated_rotation(
 
     hero_df = pd.DataFrame(picks) if picks else pool.head(3)
 
-    # Unified creator-diverse discovery stream mixing international & local organically
     rest = pool[~pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(750).copy()
     if not rest.empty:
         rest["_roll"] = rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.65, 1.35, size=len(rest))
