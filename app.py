@@ -3,7 +3,6 @@ import re
 import gc
 import html
 import random
-from datetime import datetime, timezone
 import pyarrow.parquet as pq
 import numpy as np
 import pandas as pd
@@ -439,8 +438,8 @@ if "page_limit" not in st.session_state:
     st.session_state.page_limit = 18
 if "active_video_id" not in st.session_state:
     st.session_state.active_video_id = None
-if "welcome_dismissed" not in st.session_state:
-    st.session_state.welcome_dismissed = False
+if "welcome_shown" not in st.session_state:
+    st.session_state.welcome_shown = False
 if "show_analytics" not in st.session_state:
     st.session_state.show_analytics = False
 if "curation_seed" not in st.session_state:
@@ -450,6 +449,7 @@ QP_KEY_TO_CHANNEL = {
     "All": "All",
     "science": "Science & Math",
     "history": "History & Culture",
+    "society": "Society & Design",
     "tech": "Tech & AI",
     "cinema": "Cinema & Music",
     "games": "Gaming",
@@ -461,49 +461,83 @@ CHANNEL_TO_QP_KEY = {v: k for k, v in QP_KEY_TO_CHANNEL.items()}
 CHANNELS = {
     "All": None,
     "Science & Math": [
-        r"\bphysics\b", r"\bmath(?:ematics)?\b", r"\bbiology\b", r"\bchemistry\b",
-        r"\bquantum\b", r"\bscience\b", r"\bscientific\b", r"\bexperiment(?:s|al)?\b",
-        r"\bcalculus\b", r"\bevolution\b", r"\bneuroscience\b", r"\bpsychology\b",
+        r"\bphysics\b", r"\bquantum\b", r"\bmathematics\b", r"\bmath\b",
+        r"\bcalculus\b", r"\bgeometry\b", r"\bbiology\b", r"\bchemistry\b",
+        r"\bevolution(?:ary)?\b", r"\bneuroscience\b", r"\bthermodynamics\b",
+        r"\brelativity\b", r"\bgenetics\b", r"\bparticle\b", r"\bperiodic\s*table\b",
         r"шинжлэх\s*ухаан", r"физик", r"математик", r"биологи", r"хими\b",
-        r"сэтгэл\s*зүй", r"тархи", r"судалгаа", r"эрдэмт", r"туршилт", r"анагаах", r"эрүүл\s*мэнд"
+        r"тархи", r"эрдэмт", r"туршилт"
     ],
     "History & Culture": [
-        r"\bhistory\b", r"\bhistorical\b", r"\bancient\b", r"\bcentury\b",
-        r"\bworld\s*war\b", r"\bempire\b", r"\bcivilization\b", r"\barchaeology\b",
-        r"\bdynasty\b", r"\bmedieval\b", r"\bdocumentary\b", r"\bphilosophy\b",
+        r"\bhistory\b", r"\bhistorical\b", r"\bancient\b", r"\bworld\s*war\b",
+        r"\bempire\b", r"\bcivilization\b", r"\barchaeology\b", r"\bdynasty\b",
+        r"\bmedieval\b", r"\bmythology\b", r"\broman\s*empire\b", r"\bcold\s*war\b",
+        r"\bbronze\s*age\b", r"\bcolonial\b", r"\bmonarchy\b",
         r"түүх", r"эртний", r"эзэнт\s*гүрэн", r"чингис", r"археологи", r"өв\s*соёл",
-        r"дайны", r"дайн", r"зуун", r"угсаа", r"баримтат", r"философи", r"\btuuh\b", r"\bchinggis\b"
+        r"дайны", r"\btuuh\b", r"\bchinggis\b"
+    ],
+    "Society & Design": [
+        r"\barchitecture\b", r"\burbanism\b", r"\beconomics\b", r"\bpsychology\b",
+        r"\bphilosophy\b", r"\bsociology\b", r"\bdesign\b", r"\bcity\s*planning\b",
+        r"\bcapitalism\b", r"\bhuman\s*nature\b", r"\bculture\b", r"\bmeaning\s*of\b",
+        r"\bwasted\s*youth\b", r"\bmodern\s*life\b", r"\bidentity\b",
+        r"сэтгэл\s*зүй", r"философи", r"архитектур", r"эдийн\s*засаг", r"нийгэм", r"соёл"
     ],
     "Tech & AI": [
-        r"\bcomputer\b", r"\bsoftware\b", r"\bengineering\b", r"\balgorithm(?:s)?\b",
-        r"\blinux\b", r"\bhardware\b", r"\bprogramming\b", r"\bcybersecurity\b",
-        r"\bartificial\s*intelligence\b", r"\bmachine\s*learning\b", r"\bopenai\b", r"\bllm\b",
-        r"технологи", r"программ", r"програмчлал", r"инженер", r"компьютер",
-        r"хиймэл\s*оюун", r"өгөгдөл", r"систем", r"цахим", r"\btehnologi\b"
+        r"\bcomputer\s*science\b", r"\bsoftware\b", r"\balgorithm(?:s)?\b",
+        r"\blinux\b", r"\bprogramming\b", r"\bcybersecurity\b", r"\bsemiconductor(?:s)?\b",
+        r"\bartificial\s*intelligence\b", r"\bmachine\s*learning\b", r"\bneural\s*network(?:s)?\b",
+        r"\bopenai\b", r"\bllm(?:s)?\b", r"\bcoding\b", r"\boperating\s*system\b",
+        r"\bopen\s*source\b", r"\btransistor(?:s)?\b", r"\bprocessor(?:s)?\b",
+        r"технологи", r"программ", r"програмчлал", r"компьютер",
+        r"хиймэл\s*оюун", r"цахим", r"\btehnologi\b"
     ],
     "Cinema & Music": [
-        r"\bfilm(?:s|making)?\b", r"\bcinema\b", r"\bmovie(?:s)?\b", r"\bdirector\b",
-        r"\bscreenplay\b", r"\banimation\b", r"\bmusic\b", r"\balbum\b", r"\bsoundtrack\b",
-        r"кино", r"урлаг", r"хөгжим", r"найруулагч", r"жүжигчин", r"уран\s*бүтээл",
-        r"дууны", r"цомог", r"анимейшн", r"зохиол", r"\bkino\b", r"\bhugjim\b", r"\burlag\b"
+        r"\bfilm(?:s|making)?\b", r"\bcinema\b", r"\bcinematography\b", r"\bscreenplay\b",
+        r"\banimation\b", r"\bmusic\s*theory\b", r"\bsoundtrack\b", r"\bcomposer\b",
+        r"\bdirecting\b", r"\bmovie\s*essay\b", r"\bfilmmaker\b", r"\bdiscography\b",
+        r"кино", r"урлаг", r"хөгжим", r"найруулагч", r"уран\s*бүтээл",
+        r"анимейшн", r"\bkino\b", r"\bhugjim\b", r"\burlag\b"
     ],
     "Gaming": [
         r"\bvideo\s*game(?:s)?\b", r"\bgaming\b", r"\bgame\s*design\b", r"\blevel\s*design\b",
-        r"\bnintendo\b", r"\brpg\b", r"\bspeedrun\b", r"\besports\b", r"\bplaystation\b", r"\bxbox\b",
+        r"\bnintendo\b", r"\brpg\b", r"\bspeedrun(?:s|ning)?\b", r"\besports\b",
+        r"\bplaystation\b", r"\bxbox\b", r"\bpokemon\b", r"\bminecraft\b", r"\bzelda\b",
+        r"\bgameplay\b", r"\bsteam\b", r"\bdark\s*souls\b",
         r"тоглоом", r"и-спорт", r"цахим\s*спорт", r"гейм", r"\btogloom\b"
     ],
     "Space & Cosmos": [
-        r"\bouter\s*space\b", r"\bnasa\b", r"\brocket(?:s)?\b", r"\borbit\b", r"\btelescope\b",
-        r"\bplanet(?:s)?\b", r"\bastronomy\b", r"\bastrophysics\b", r"\bapollo\b", r"\bmars\b",
-        r"\bgalaxy\b", r"\buniverse\b", r"\bcosmos\b",
+        r"\bnasa\b", r"\brocket(?:s|ry)?\b", r"\bastronomy\b", r"\bastrophysics\b",
+        r"\btelescope\b", r"\bexoplanet(?:s)?\b", r"\bapollo\b", r"\bspacecraft\b",
+        r"\bblack\s*hole(?:s)?\b", r"\bsupernova\b", r"\bgalaxy\b", r"\bgalaxies\b",
+        r"\bcosmos\b", r"\bcosmol(?:ogy|ogical)\b", r"\bsolar\s*system\b", r"\bouter\s*space\b",
+        r"\bspacex\b", r"\bstarship\b", r"\bjames\s*webb\b", r"\bmars\s*rover\b",
+        r"\borbital\b", r"\bcosmologist\b", r"\bnebula\b", r"\bmoon\s*landing\b",
         r"сансар", r"од\s*орон", r"гариг", r"пуужин", r"огторгуй", r"\bsansar\b"
     ],
     "Podcasts & Talks": [
-        r"\bpodcast(?:s)?\b", r"\binterview(?:s)?\b", r"\bconversation(?:s)?\b",
-        r"\bdiscussion\b", r"\bepisode\b", r"\broundtable\b",
-        r"подкаст", r"ярилцлага", r"дугаар", r"зочин", r"хэлэлцүүлэг", r"яриа\b",
+        r"\bpodcast(?:s)?\b", r"\binterview(?:s|ed)?\b", r"\bconversation\s+with\b",
+        r"\broundtable\b", r"\bfull\s*episode\b", r"\bpodcast\s*episode\b",
+        r"подкаст", r"ярилцлага", r"дугаар", r"зочин", r"хэлэлцүүлэг",
         r"\bpodkast\b", r"\byriltslaga\b", r"\byariltslaga\b", r"\bdugaar\b"
     ],
+}
+
+GAMING_NOISE_RE = re.compile(
+    r"\b(?:pokemon|minecraft|fortnite|roblox|valorant|elden\s*ring|zelda|mario|nintendo|playstation|xbox|speedrun|playthrough|walkthrough|wtf\s*moments|gameplay|s\d+e\d+)\b",
+    re.IGNORECASE,
+)
+VLOG_PRANK_NOISE_RE = re.compile(
+    r"\b(?:gave\s*away|giveaway|prank(?:s|ed)?|challenge|mukbang|reacts\s*to|reaction|impaulsive|logan\s*paul|mrbeast|tattoo)\b",
+    re.IGNORECASE,
+)
+
+CATEGORY_EXCLUSIONS = {
+    "Science & Math": re.compile(f"{GAMING_NOISE_RE.pattern}|{VLOG_PRANK_NOISE_RE.pattern}", re.IGNORECASE),
+    "History & Culture": re.compile(f"{GAMING_NOISE_RE.pattern}|{VLOG_PRANK_NOISE_RE.pattern}", re.IGNORECASE),
+    "Society & Design": GAMING_NOISE_RE,
+    "Tech & AI": re.compile(f"{GAMING_NOISE_RE.pattern}|{VLOG_PRANK_NOISE_RE.pattern}", re.IGNORECASE),
+    "Space & Cosmos": re.compile(f"{GAMING_NOISE_RE.pattern}|{VLOG_PRANK_NOISE_RE.pattern}", re.IGNORECASE),
 }
 
 COMPILED_CHANNEL_PATTERNS = {
@@ -661,7 +695,6 @@ def load_search_engine(file_mtime: float):
         else:
             df[col] = pd.to_numeric(df[col], errors="coerce").fillna(default_val)
 
-    # Compact string lengths & numeric dtypes to stay well inside 1GB RAM
     df["pitch"] = df["pitch"].str.slice(0, 180)
     df["tags"] = df["tags"].str.slice(0, 180)
     df["like_ratio"] = df["like_ratio"].astype(np.float32)
@@ -699,21 +732,47 @@ def load_search_engine(file_mtime: float):
     return df, vectorizer, tfidf_matrix, blended_pool
 
 
-@st.cache_data(max_entries=16, show_spinner=False)
+def filter_by_topic(target_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
+    if channel_name == "All" or target_df.empty:
+        return target_df
+    pat = COMPILED_CHANNEL_PATTERNS.get(channel_name)
+    if pat is None:
+        return target_df
+
+    title_match = target_df["title"].str.contains(pat, na=False)
+    channel_match = target_df["channel_title"].str.contains(pat, na=False)
+    meta_text = target_df["tags"].fillna("") + " " + target_df["pitch"].fillna("")
+    meta_strong_match = meta_text.str.count(pat) >= 3
+
+    matched = title_match | channel_match | meta_strong_match
+
+    excl_pat = CATEGORY_EXCLUSIONS.get(channel_name)
+    if excl_pat is not None:
+        head_text = target_df["title"].fillna("") + " " + target_df["channel_title"].fillna("")
+        is_noise = head_text.str.contains(excl_pat, na=False)
+        matched = matched & (~is_noise)
+
+    return target_df[matched]
+
+
+@st.cache_data(max_entries=24, show_spinner=False)
 def get_curated_rotation(
+    _full_df: pd.DataFrame,
     _blended_pool: pd.DataFrame,
     seed: int,
     channel_filter: str = "All",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(seed)
-    pool = _blended_pool
 
-    if channel_filter != "All" and COMPILED_CHANNEL_PATTERNS.get(channel_filter) is not None:
-        pat = COMPILED_CHANNEL_PATTERNS[channel_filter]
-        pool = pool[
-            pool["title"].str.contains(pat, na=False)
-            | pool["tags"].str.contains(pat, na=False)
+    if channel_filter == "All":
+        pool = _blended_pool
+    else:
+        topic_df = filter_by_topic(_full_df, channel_filter)
+        clean_topic = topic_df[
+            (~topic_df["channel_country"].isin(BLOCKED_COUNTRIES))
+            & (topic_df["views"] >= 1_500)
         ]
+        pool = clean_topic.head(2500) if not clean_topic.empty else topic_df.head(2500)
 
     if pool.empty:
         return pd.DataFrame(), pd.DataFrame()
@@ -726,7 +785,7 @@ def get_curated_rotation(
         cand = candidates[~candidates["channel_id"].isin(used_cids)]
         if cand.empty:
             return
-        top_cand = cand.head(180)
+        top_cand = cand.head(160)
         weights = np.maximum(top_cand["market_score"].to_numpy(dtype=np.float64), 1.0) ** 2.2
         weights = weights / weights.sum()
         chosen_pos = int(rng.choice(len(top_cand), p=weights))
@@ -739,14 +798,14 @@ def get_curated_rotation(
     pod_cand = pool[
         (pool["duration_min"] >= 25)
         & (pool["duration_min"] <= 160)
-        & (pool["title"].str.contains(podcast_pat, na=False) | pool["tags"].str.contains(podcast_pat, na=False))
+        & (pool["title"].str.contains(podcast_pat, na=False) | pool["channel_title"].str.contains(podcast_pat, na=False))
     ]
     sample_slot(pod_cand if not pod_cand.empty else pool)
 
     essay_cand = pool[
-        (pool["duration_min"] >= 12)
+        (pool["duration_min"] >= 10)
         & (pool["duration_min"] <= 65)
-        & (pool["outlier_ratio"] >= 1.8)
+        & (pool["outlier_ratio"] >= 1.5)
     ]
     sample_slot(essay_cand if not essay_cand.empty else pool)
 
@@ -760,7 +819,7 @@ def get_curated_rotation(
 
     rest = pool[~pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(750).copy()
     if not rest.empty:
-        rest["_roll"] = rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.65, 1.35, size=len(rest))
+        rest["_roll"] = rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.68, 1.32, size=len(rest))
         rest = rest.sort_values("_roll", ascending=False).drop(columns=["_roll"])
 
     return hero_df, rest
@@ -782,13 +841,6 @@ def format_views(n: int) -> str:
     if n >= 1_000:
         return f"{n / 1_000:.1f}K"
     return str(n)
-
-
-def format_sync_time(ts: float) -> str:
-    if not ts:
-        return "LIVE"
-    dt = datetime.fromtimestamp(ts, tz=timezone.utc)
-    return dt.strftime("%b %d, %Y · %H:%M UTC")
 
 
 def make_safe_pitch(row: pd.Series) -> str:
@@ -858,8 +910,16 @@ def open_screening_room(video_id: str):
     st.query_params["v"] = video_id
 
 
-@st.dialog("Welcome to Dead Air", width="large")
+def mark_welcome_seen():
+    st.session_state.welcome_shown = True
+    st.query_params["onboarded"] = "1"
+
+
+@st.dialog("Welcome to Dead Air", width="large", on_dismiss=mark_welcome_seen)
 def render_welcome_dialog(total_episodes: int, total_channels: int):
+    # Mark seen immediately so closing via X or backdrop never re-triggers it on subsequent reruns
+    mark_welcome_seen()
+
     st.markdown(
         f"""
         <div style="font-family: 'Newsreader', Georgia, serif; font-size: 1.35rem; color: #f4f1ea; line-height: 1.45; margin-bottom: 1rem;">
@@ -880,8 +940,8 @@ def render_welcome_dialog(total_episodes: int, total_channels: int):
             </div>
             <div class="guide-box">
                 <div class="guide-step-num">02 · Topic Channels</div>
-                <div class="guide-step-title">Bilingual Precision Filtering</div>
-                <div class="guide-step-desc">Switch topic pills (Science & Math, History & Culture, Tech & AI, Cinema & Music, Podcasts) to filter across both English and Mongolian episodes.</div>
+                <div class="guide-step-title">Title-Verified Bilingual Filtering</div>
+                <div class="guide-step-desc">Switch topic pills (Science & Math, History & Culture, Society & Design, Tech & AI, Cinema & Music, Space & Cosmos, Podcasts) to filter cleanly across the full archive.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -906,13 +966,9 @@ def render_welcome_dialog(total_episodes: int, total_channels: int):
     b1, b2 = st.columns([2, 1])
     with b1:
         if st.button("Start Exploring Archive", type="primary", use_container_width=True, key="welcome_go"):
-            st.session_state.welcome_dismissed = True
-            st.query_params["onboarded"] = "1"
             st.rerun()
     with b2:
         if st.button("Surprise Tape", use_container_width=True, key="welcome_rand"):
-            st.session_state.welcome_dismissed = True
-            st.query_params["onboarded"] = "1"
             if not df.empty:
                 pick = df.head(400).sample(1).iloc[0]
                 open_screening_room(pick["video_id"])
@@ -1150,19 +1206,6 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
     st.plotly_chart(fig_bar, use_container_width=True, theme=None)
 
 
-def filter_by_topic(target_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
-    if channel_name == "All":
-        return target_df
-    pat = COMPILED_CHANNEL_PATTERNS.get(channel_name)
-    if pat is None:
-        return target_df
-    mask = (
-        target_df["title"].str.contains(pat, na=False)
-        | target_df["tags"].str.contains(pat, na=False)
-    )
-    return target_df[mask]
-
-
 parquet_mtime = os.path.getmtime(PARQUET_PATH) if os.path.exists(PARQUET_PATH) else 0.0
 df, vectorizer, tfidf_matrix, blended_pool = load_search_engine(parquet_mtime)
 
@@ -1187,7 +1230,6 @@ if qp_v and not st.session_state.active_video_id:
 
 total_episodes = len(df)
 total_channels = df["channel_id"].nunique()
-sync_label = format_sync_time(parquet_mtime)
 
 st.markdown(
     f"""
@@ -1200,8 +1242,6 @@ st.markdown(
             <span><strong>{total_episodes:,}</strong> TAPES ARCHIVED</span>
             <span>·</span>
             <span><strong>{total_channels:,}</strong> INDEPENDENT CREATORS</span>
-            <span>·</span>
-            <span>SYNCED <strong>{sync_label}</strong></span>
         </div>
     </div>
     """,
@@ -1251,7 +1291,7 @@ with ctrl_analytics:
 with ctrl_random:
     if st.button("Random Tape", use_container_width=True, key="btn_random_tape"):
         active_ch = selected_channel if "selected_channel" in locals() else default_channel
-        pool = filter_by_topic(blended_pool, active_ch)
+        pool = filter_by_topic(df, active_ch) if active_ch != "All" else blended_pool
         if pool.empty:
             pool = df
         pick = pool.head(400).sample(1).iloc[0]
@@ -1284,7 +1324,7 @@ with ctrl_queue:
 
 with ctrl_help:
     if st.button("? Guide", use_container_width=True, key="btn_open_guide"):
-        st.session_state.welcome_dismissed = False
+        st.session_state.welcome_shown = False
         if "onboarded" in st.query_params:
             del st.query_params["onboarded"]
         st.rerun()
@@ -1351,7 +1391,7 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
                 st.session_state.page_limit = 18
                 st.rerun(scope="fragment")
 
-        picks, archive_df = get_curated_rotation(blended_pool, st.session_state.curation_seed, active_topic)
+        picks, archive_df = get_curated_rotation(df, blended_pool, st.session_state.curation_seed, active_topic)
         slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "EDITOR'S WILDCARD"]
         b_cols = st.columns(3)
         for idx, (_, row) in enumerate(picks.iterrows()):
@@ -1478,7 +1518,8 @@ else:
 
     render_live_broadcast_and_grid(filtered, use_curated_rotation=False, active_topic=selected_channel)
 
+# Only open Welcome Guide once on first visit (never when opening a video link or after any interaction)
 if st.session_state.active_video_id:
     render_screening_room(st.session_state.active_video_id, df, tfidf_matrix)
-elif st.query_params.get("onboarded") != "1" and not st.session_state.welcome_dismissed:
+elif not st.session_state.welcome_shown and st.query_params.get("onboarded") != "1":
     render_welcome_dialog(total_episodes, total_channels)
