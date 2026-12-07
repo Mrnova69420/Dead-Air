@@ -447,58 +447,63 @@ if "curation_seed" not in st.session_state:
     st.session_state.curation_seed = random.randint(1, 9_999_999)
 
 QP_KEY_TO_CHANNEL = {
-    "Featured": "Featured",
+    "All": "All",
     "science": "Science & Math",
-    "history": "Forgotten History",
-    "systems": "Systems & Code",
-    "cinema": "Cinema & Media",
-    "games": "Game Design",
+    "history": "History & Culture",
+    "tech": "Tech & AI",
+    "cinema": "Cinema & Music",
+    "games": "Gaming",
     "space": "Space & Cosmos",
-    "podcasts": "Long Podcasts",
+    "podcasts": "Podcasts & Talks",
 }
 CHANNEL_TO_QP_KEY = {v: k for k, v in QP_KEY_TO_CHANNEL.items()}
 
-# Bilingual English + Agglutinative Mongolian Cyrillic & Latin patterns
+# Word-boundary-safe bilingual topic filters so short tokens don't false-match substrings
 CHANNELS = {
-    "Featured": None,
+    "All": None,
     "Science & Math": [
-        r"physics", r"math", r"biology", r"chemistry", r"quantum", r"science",
-        r"experiment", r"calculus", r"evolution", r"neuroscience", r"psychology",
-        r"шинжлэх\s*ухаан", r"физик", r"математик", r"биологи", r"хими",
+        r"\bphysics\b", r"\bmath(?:ematics)?\b", r"\bbiology\b", r"\bchemistry\b",
+        r"\bquantum\b", r"\bscience\b", r"\bscientific\b", r"\bexperiment(?:s|al)?\b",
+        r"\bcalculus\b", r"\bevolution\b", r"\bneuroscience\b", r"\bpsychology\b",
+        r"шинжлэх\s*ухаан", r"физик", r"математик", r"биологи", r"хими\b",
         r"сэтгэл\s*зүй", r"тархи", r"судалгаа", r"эрдэмт", r"туршилт", r"анагаах", r"эрүүл\s*мэнд"
     ],
-    "Forgotten History": [
-        r"history", r"ancient", r"century", r"war", r"empire", r"civilization",
-        r"archaeology", r"historical", r"dynasty", r"medieval", r"documentary",
+    "History & Culture": [
+        r"\bhistory\b", r"\bhistorical\b", r"\bancient\b", r"\bcentury\b",
+        r"\bworld\s*war\b", r"\bempire\b", r"\bcivilization\b", r"\barchaeology\b",
+        r"\bdynasty\b", r"\bmedieval\b", r"\bdocumentary\b", r"\bphilosophy\b",
         r"түүх", r"эртний", r"эзэнт\s*гүрэн", r"чингис", r"археологи", r"өв\s*соёл",
-        r"дайны", r"дайн", r"зуун", r"угсаа", r"баримтат", r"tuuh", r"chinggis"
+        r"дайны", r"дайн", r"зуун", r"угсаа", r"баримтат", r"философи", r"\btuuh\b", r"\bchinggis\b"
     ],
-    "Systems & Code": [
-        r"computer", r"software", r"engineering", r"algorithm", r"linux", r"hardware",
-        r"programming", r"architecture", r"network", r"artificial\s*intelligence", r"\bai\b",
+    "Tech & AI": [
+        r"\bcomputer\b", r"\bsoftware\b", r"\bengineering\b", r"\balgorithm(?:s)?\b",
+        r"\blinux\b", r"\bhardware\b", r"\bprogramming\b", r"\bcybersecurity\b",
+        r"\bartificial\s*intelligence\b", r"\bmachine\s*learning\b", r"\bopenai\b", r"\bllm\b",
         r"технологи", r"программ", r"програмчлал", r"инженер", r"компьютер",
-        r"хиймэл\s*оюун", r"код", r"өгөгдөл", r"систем", r"цахим", r"tehnologi"
+        r"хиймэл\s*оюун", r"өгөгдөл", r"систем", r"цахим", r"\btehnologi\b"
     ],
-    "Cinema & Media": [
-        r"film", r"cinema", r"movie", r"director", r"editing", r"screenplay",
-        r"animation", r"music", r"album", r"soundtrack",
+    "Cinema & Music": [
+        r"\bfilm(?:s|making)?\b", r"\bcinema\b", r"\bmovie(?:s)?\b", r"\bdirector\b",
+        r"\bscreenplay\b", r"\banimation\b", r"\bmusic\b", r"\balbum\b", r"\bsoundtrack\b",
         r"кино", r"урлаг", r"хөгжим", r"найруулагч", r"жүжигчин", r"уран\s*бүтээл",
-        r"дууны", r"цомог", r"анимейшн", r"зохиол", r"kino", r"hugjim", r"urlag"
+        r"дууны", r"цомог", r"анимейшн", r"зохиол", r"\bkino\b", r"\bhugjim\b", r"\burlag\b"
     ],
-    "Game Design": [
-        r"game", r"level\s*design", r"nintendo", r"\brpg\b", r"speedrun",
-        r"mechanics", r"retrospective", r"esports", r"playstation", r"xbox",
-        r"тоглоом", r"и-спорт", r"цахим\s*спорт", r"гейм", r"togloom"
+    "Gaming": [
+        r"\bvideo\s*game(?:s)?\b", r"\bgaming\b", r"\bgame\s*design\b", r"\blevel\s*design\b",
+        r"\bnintendo\b", r"\brpg\b", r"\bspeedrun\b", r"\besports\b", r"\bplaystation\b", r"\bxbox\b",
+        r"тоглоом", r"и-спорт", r"цахим\s*спорт", r"гейм", r"\btogloom\b"
     ],
     "Space & Cosmos": [
-        r"space", r"nasa", r"rocket", r"orbit", r"telescope", r"planet",
-        r"astronomy", r"apollo", r"mars", r"galaxy", r"universe", r"cosmos",
-        r"сансар", r"од\s*орон", r"гариг", r"пуужин", r"огторгуй", r"дэлхий", r"сарны", r"sansar"
+        r"\bouter\s*space\b", r"\bnasa\b", r"\brocket(?:s)?\b", r"\borbit\b", r"\btelescope\b",
+        r"\bplanet(?:s)?\b", r"\bastronomy\b", r"\bastrophysics\b", r"\bapollo\b", r"\bmars\b",
+        r"\bgalaxy\b", r"\buniverse\b", r"\bcosmos\b",
+        r"сансар", r"од\s*орон", r"гариг", r"пуужин", r"огторгуй", r"\bsansar\b"
     ],
-    "Long Podcasts": [
-        r"podcast", r"interview", r"conversation", r"episode", r"discussion", r"guest",
-        r"подкаст", r"ярилцлага", r"дугаар", r"зочин", r"хэлэлцүүлэг", r"яриа",
-        r"podkast", r"yriltslaga", r"yariltslaga", r"dugaar"
+    "Podcasts & Talks": [
+        r"\bpodcast(?:s)?\b", r"\binterview(?:s)?\b", r"\bconversation(?:s)?\b",
+        r"\bdiscussion\b", r"\bepisode\b", r"\broundtable\b",
+        r"подкаст", r"ярилцлага", r"дугаар", r"зочин", r"хэлэлцүүлэг", r"яриа\b",
+        r"\bpodkast\b", r"\byriltslaga\b", r"\byariltslaga\b", r"\bdugaar\b"
     ],
 }
 
@@ -559,10 +564,9 @@ def classify_mongolian_fast(df: pd.DataFrame) -> pd.Series:
 
 def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
     """
-    Normalizes like_ratio, outlier_ratio, and log(views) within each market cohort
-    (Mongolia ~3.5M pop vs Global ~2.7B YouTube audience) so Mongolian channels
-    compete fairly against each other rather than dominating global rankings
-    solely due to smaller-community like-to-view ratios.
+    Normalizes engagement & breakout metrics within each audience cohort
+    (local vs global) so videos blend into one unified discovery stream
+    based on relative merit rather than audience-size skew.
     """
     n = len(df)
     norm_score = np.zeros(n, dtype=np.float32)
@@ -573,13 +577,11 @@ def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
             continue
 
         sub = df.loc[mask]
-        # Percentile ranks (0..1) inside each cohort
         like_pct = sub["like_ratio"].rank(pct=True, method="average").to_numpy(dtype=np.float32)
         out_pct = np.minimum(sub["outlier_ratio"], 25.0).rank(pct=True, method="average").to_numpy(dtype=np.float32)
         view_pct = np.log1p(np.maximum(sub["views"], 0)).rank(pct=True, method="average").to_numpy(dtype=np.float32)
         base_gem_pct = sub["gem_score"].rank(pct=True, method="average").to_numpy(dtype=np.float32)
 
-        # Weighted cohort quality score (0..100)
         cohort_score = (
             (like_pct * 34.0)
             + (out_pct * 30.0)
@@ -594,7 +596,7 @@ def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
 @st.cache_resource(max_entries=1)
 def load_search_engine(file_mtime: float):
     if not os.path.exists(PARQUET_PATH):
-        return pd.DataFrame(), None, None, pd.DataFrame(), pd.DataFrame()
+        return pd.DataFrame(), None, None, pd.DataFrame()
 
     con = duckdb.connect()
     con.execute("SET memory_limit='350MB'; SET threads=2;")
@@ -609,17 +611,16 @@ def load_search_engine(file_mtime: float):
     df["is_mongolian"] = classify_mongolian_fast(df)
     df["market_score"] = compute_market_normalized_score(df)
 
-    # Sort descending by market-normalized quality score
+    # Unified global + local sort by cohort-normalized quality score
     order_idx = np.argsort(-df["market_score"].to_numpy(dtype=np.float32))
     df = df.iloc[order_idx].reset_index(drop=True)
 
-    # Separate pre-ranked pools for fast, balanced curation
+    # Single blended candidate pool mixing international and Mongolian videos naturally
     clean_base = df[
         (~df["channel_country"].isin(BLOCKED_COUNTRIES))
-        & (df["views"] >= 2_000)
+        & (df["views"] >= 2_500)
     ]
-    global_pool = clean_base[~clean_base["is_mongolian"]].head(3500).copy()
-    mn_pool = clean_base[clean_base["is_mongolian"]].head(1500).copy()
+    blended_pool = clean_base.head(4500).copy()
 
     corpus = (
         df["title"].fillna("") + " " +
@@ -636,35 +637,26 @@ def load_search_engine(file_mtime: float):
     tfidf_matrix = vectorizer.fit_transform(corpus)
     del corpus
     gc.collect()
-    return df, vectorizer, tfidf_matrix, global_pool, mn_pool
+    return df, vectorizer, tfidf_matrix, blended_pool
 
 
 @st.cache_data(max_entries=16, show_spinner=False)
 def get_curated_rotation(
-    _global_pool: pd.DataFrame,
-    _mn_pool: pd.DataFrame,
+    _blended_pool: pd.DataFrame,
     seed: int,
-    channel_filter: str = "Featured",
+    channel_filter: str = "All",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(seed)
+    pool = _blended_pool
 
-    g_pool = _global_pool
-    m_pool = _mn_pool
-
-    if channel_filter != "Featured" and COMPILED_CHANNEL_PATTERNS.get(channel_filter) is not None:
+    if channel_filter != "All" and COMPILED_CHANNEL_PATTERNS.get(channel_filter) is not None:
         pat = COMPILED_CHANNEL_PATTERNS[channel_filter]
-        g_pool = g_pool[
-            g_pool["title"].str.contains(pat, na=False)
-            | g_pool["tags"].str.contains(pat, na=False)
-            | g_pool["pitch"].str.contains(pat, na=False)
-        ]
-        m_pool = m_pool[
-            m_pool["title"].str.contains(pat, na=False)
-            | m_pool["tags"].str.contains(pat, na=False)
-            | m_pool["pitch"].str.contains(pat, na=False)
+        pool = pool[
+            pool["title"].str.contains(pat, na=False)
+            | pool["tags"].str.contains(pat, na=False)
         ]
 
-    if g_pool.empty and m_pool.empty:
+    if pool.empty:
         return pd.DataFrame(), pd.DataFrame()
 
     picks = []
@@ -675,7 +667,7 @@ def get_curated_rotation(
         cand = candidates[~candidates["channel_id"].isin(used_cids)]
         if cand.empty:
             return
-        top_cand = cand.head(140)
+        top_cand = cand.head(180)
         weights = np.maximum(top_cand["market_score"].to_numpy(dtype=np.float64), 1.0) ** 2.2
         weights = weights / weights.sum()
         chosen_pos = int(rng.choice(len(top_cand), p=weights))
@@ -684,58 +676,39 @@ def get_curated_rotation(
         used_cids.add(chosen["channel_id"])
         used_vids.add(chosen["video_id"])
 
-    # Slot 1: Global Deep Conversation / Podcast
-    podcast_pat = COMPILED_CHANNEL_PATTERNS["Long Podcasts"]
-    g_pod = g_pool[
-        (g_pool["duration_min"] >= 25)
-        & (g_pool["duration_min"] <= 160)
-        & (g_pool["title"].str.contains(podcast_pat, na=False) | g_pool["tags"].str.contains(podcast_pat, na=False))
+    # Slot 1: Deep Conversation / Podcast (from unified blended pool)
+    podcast_pat = COMPILED_CHANNEL_PATTERNS["Podcasts & Talks"]
+    pod_cand = pool[
+        (pool["duration_min"] >= 25)
+        & (pool["duration_min"] <= 160)
+        & (pool["title"].str.contains(podcast_pat, na=False) | pool["tags"].str.contains(podcast_pat, na=False))
     ]
-    sample_slot(g_pod if not g_pod.empty else g_pool)
+    sample_slot(pod_cand if not pod_cand.empty else pool)
 
-    # Slot 2: Global Breakout Video Essay / Documentary
-    g_essay = g_pool[
-        (g_pool["duration_min"] >= 12)
-        & (g_pool["duration_min"] <= 65)
-        & (g_pool["outlier_ratio"] >= 1.8)
+    # Slot 2: Breakout Video Essay / Documentary (12-65 min)
+    essay_cand = pool[
+        (pool["duration_min"] >= 12)
+        & (pool["duration_min"] <= 65)
+        & (pool["outlier_ratio"] >= 1.8)
     ]
-    sample_slot(g_essay if not g_essay.empty else g_pool)
+    sample_slot(essay_cand if not essay_cand.empty else pool)
 
-    # Slot 3: Mongolia Spotlight (market-normalized top pick)
-    sample_slot(m_pool if not m_pool.empty else g_pool)
+    # Slot 3: Wildcard Hidden Gem (any runtime/region from blended pool)
+    sample_slot(pool)
 
     if len(picks) < 3:
-        fallback_combined = pd.concat([g_pool, m_pool], ignore_index=True)
         for _ in range(3 - len(picks)):
-            sample_slot(fallback_combined)
+            sample_slot(pool)
 
-    hero_df = pd.DataFrame(picks) if picks else pd.concat([g_pool.head(2), m_pool.head(1)], ignore_index=True)
+    hero_df = pd.DataFrame(picks) if picks else pool.head(3)
 
-    # Build proportional archive feed: ~86% Global, ~14% Mongolia (~1 MN video per 7-8 cards)
-    g_rest = g_pool[~g_pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(620).copy()
-    m_rest = m_pool[~m_pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(100).copy()
+    # Unified creator-diverse discovery stream mixing international & local organically
+    rest = pool[~pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(750).copy()
+    if not rest.empty:
+        rest["_roll"] = rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.65, 1.35, size=len(rest))
+        rest = rest.sort_values("_roll", ascending=False).drop(columns=["_roll"])
 
-    if not g_rest.empty:
-        g_rest["_roll"] = g_rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.68, 1.32, size=len(g_rest))
-        g_rest = g_rest.sort_values("_roll", ascending=False).drop(columns=["_roll"])
-
-    if not m_rest.empty:
-        m_rest["_roll"] = m_rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.68, 1.32, size=len(m_rest))
-        m_rest = m_rest.sort_values("_roll", ascending=False).drop(columns=["_roll"])
-
-    # Interleave 6 Global + 1 Mongolian per 7-card cycle so Mongolia stays special without flooding
-    interleaved = []
-    g_idx, m_idx = 0, 0
-    while g_idx < len(g_rest) or m_idx < len(m_rest):
-        if g_idx < len(g_rest):
-            interleaved.append(g_rest.iloc[g_idx : g_idx + 6])
-            g_idx += 6
-        if m_idx < len(m_rest):
-            interleaved.append(m_rest.iloc[m_idx : m_idx + 1])
-            m_idx += 1
-
-    stream_df = pd.concat(interleaved, ignore_index=True) if interleaved else pd.DataFrame()
-    return hero_df, stream_df
+    return hero_df, rest
 
 
 def format_duration(minutes: float) -> str:
@@ -831,11 +804,11 @@ def open_screening_room(video_id: str):
 
 
 @st.dialog("Welcome to Dead Air", width="large")
-def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes: int):
+def render_welcome_dialog(total_episodes: int, total_channels: int):
     st.markdown(
         f"""
         <div style="font-family: 'Newsreader', Georgia, serif; font-size: 1.35rem; color: #f4f1ea; line-height: 1.45; margin-bottom: 1rem;">
-            YouTube's home feed optimizes for clickbait and algorithmic momentum. <strong>Dead Air</strong> is an independent broadcast archive indexing <strong>{total_episodes:,} long-form episodes</strong> across <strong>{total_channels:,} creators</strong>—including <strong>{mn_episodes:,} Mongolian episodes</strong>.
+            YouTube's home feed optimizes for clickbait and algorithmic momentum. <strong>Dead Air</strong> is an independent broadcast archive indexing <strong>{total_episodes:,} long-form episodes</strong> across <strong>{total_channels:,} creators</strong> worldwide.
         </div>
         """,
         unsafe_allow_html=True,
@@ -846,14 +819,14 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
         st.markdown(
             """
             <div class="guide-box">
-                <div class="guide-step-num">01 · Audience-Normalized Curation</div>
-                <div class="guide-step-title">Balanced Global & Local Discovery</div>
-                <div class="guide-step-desc">Scores are calibrated by audience market size so global essays and Mongolian creators are ranked fairly within their own cohorts.</div>
+                <div class="guide-step-num">01 · Unified Discovery Stream</div>
+                <div class="guide-step-title">Global & Local Blended Together</div>
+                <div class="guide-step-desc">Scores are calibrated by audience market size so international essays and local creators appear side by side in one unified rotation.</div>
             </div>
             <div class="guide-box">
-                <div class="guide-step-num">02 · Mongolia Broadcast</div>
-                <div class="guide-step-title">Dedicated MN Mode + Topic Pills</div>
-                <div class="guide-step-desc">Toggle <strong>Mongolia</strong> in the toolbar and combine it with any topic pill (Science, History, Cinema, Podcasts) to filter Mongolian episodes by topic.</div>
+                <div class="guide-step-num">02 · Topic Channels</div>
+                <div class="guide-step-title">Bilingual Precision Filtering</div>
+                <div class="guide-step-desc">Switch topic pills (Science & Math, History & Culture, Tech & AI, Cinema & Music, Podcasts) to filter across both English and Mongolian episodes.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -875,19 +848,13 @@ def render_welcome_dialog(total_episodes: int, total_channels: int, mn_episodes:
             unsafe_allow_html=True,
         )
 
-    b1, b2, b3 = st.columns([2, 1.5, 1.5])
+    b1, b2 = st.columns([2, 1])
     with b1:
         if st.button("Start Exploring Archive", type="primary", use_container_width=True, key="welcome_go"):
             st.session_state.welcome_dismissed = True
             st.query_params["onboarded"] = "1"
             st.rerun()
     with b2:
-        if st.button("Browse Mongolia", use_container_width=True, key="welcome_mn"):
-            st.session_state.welcome_dismissed = True
-            st.query_params["onboarded"] = "1"
-            st.query_params["mn"] = "1"
-            st.rerun()
-    with b3:
         if st.button("Surprise Tape", use_container_width=True, key="welcome_rand"):
             st.session_state.welcome_dismissed = True
             st.query_params["onboarded"] = "1"
@@ -919,7 +886,7 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
         unsafe_allow_html=True,
     )
 
-    mn_tag = " · MONGOLIA" if row.get("is_mongolian", False) else ""
+    mn_tag = " · MN" if row.get("is_mongolian", False) else ""
     st.markdown(
         f"""
         <div style="margin-top:1rem;">
@@ -1028,12 +995,12 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
     m1.metric("Filtered Episodes", f"{len(view_df):,}", f"of {len(full_df):,} total")
     m2.metric("Median Outlier Ratio", f"{view_df['outlier_ratio'].median():.2f}x", f"Max {view_df['outlier_ratio'].max():.1f}x")
     m3.metric("Avg Bayesian Approval", f"{view_df['like_ratio'].mean():.2f}%", "Prior-smoothed")
-    m4.metric("Median Runtime", f"{view_df['duration_min'].median():.0f} min", f"{int(full_df['is_mongolian'].sum()):,} MN episodes")
+    m4.metric("Median Runtime", f"{view_df['duration_min'].median():.0f} min", f"{full_df['channel_id'].nunique():,} creators")
 
     st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
     sample_df = view_df.head(600).copy()
-    sample_df["Segment"] = np.where(sample_df["is_mongolian"], "Mongolia", "Global")
+    sample_df["Segment"] = np.where(sample_df["is_mongolian"], "Local (MN)", "International")
 
     c_left, c_right = st.columns(2, gap="large")
     with c_left:
@@ -1047,7 +1014,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
             hover_data={"channel_title": True, "outlier_ratio": ":.1f", "like_ratio": ":.1f", "market_score": ":.1f"},
             log_x=True,
             log_y=True,
-            color_discrete_map={"Mongolia": "#60a5fa", "Global": "#e68a45"},
+            color_discrete_map={"Local (MN)": "#60a5fa", "International": "#e68a45"},
             title="Outlier Breakout Detection (Views vs. Baseline)",
             labels={"channel_median_views": "Channel Median Views (log)", "views": "Episode Views (log)"},
         )
@@ -1074,7 +1041,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
             color="Segment",
             barmode="group",
             nbins=16,
-            color_discrete_map={"Mongolia": "#60a5fa", "Global": "#34d399"},
+            color_discrete_map={"Local (MN)": "#60a5fa", "International": "#34d399"},
             title="Average Bayesian Approval (%) by Runtime",
             labels={"duration_min": "Duration (Minutes)", "like_ratio": "Avg Approval (%)"},
         )
@@ -1094,7 +1061,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
     st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
 
     top_creators = (
-        view_df.groupby(["channel_title", "is_mongolian"], as_index=False)
+        view_df.groupby(["channel_title"], as_index=False)
         .agg(
             episodes=("video_id", "count"),
             avg_score=("market_score", "mean"),
@@ -1103,12 +1070,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
         .sort_values("avg_score", ascending=False)
         .head(12)
     )
-    short_names = top_creators["channel_title"].astype(str).str.slice(0, 26)
-    top_creators["Label"] = np.where(
-        top_creators["is_mongolian"],
-        "[MN] " + short_names,
-        short_names,
-    )
+    top_creators["Label"] = top_creators["channel_title"].astype(str).str.slice(0, 28)
     fig_bar = px.bar(
         top_creators.iloc[::-1],
         x="avg_score",
@@ -1134,7 +1096,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
 
 
 def filter_by_topic(target_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
-    if channel_name == "Featured":
+    if channel_name == "All":
         return target_df
     pat = COMPILED_CHANNEL_PATTERNS.get(channel_name)
     if pat is None:
@@ -1142,13 +1104,12 @@ def filter_by_topic(target_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
     mask = (
         target_df["title"].str.contains(pat, na=False)
         | target_df["tags"].str.contains(pat, na=False)
-        | target_df["pitch"].str.contains(pat, na=False)
     )
     return target_df[mask]
 
 
 parquet_mtime = os.path.getmtime(PARQUET_PATH) if os.path.exists(PARQUET_PATH) else 0.0
-df, vectorizer, tfidf_matrix, global_pool, mn_pool = load_search_engine(parquet_mtime)
+df, vectorizer, tfidf_matrix, blended_pool = load_search_engine(parquet_mtime)
 
 if df.empty:
     st.markdown(
@@ -1171,7 +1132,6 @@ if qp_v and not st.session_state.active_video_id:
 
 total_episodes = len(df)
 total_channels = df["channel_id"].nunique()
-mn_episodes = int(df["is_mongolian"].sum())
 sync_label = format_sync_time(parquet_mtime)
 
 st.markdown(
@@ -1194,37 +1154,25 @@ st.markdown(
 )
 
 qp_query = st.query_params.get("q", "")
-qp_ch_key = st.query_params.get("ch", "Featured")
-default_channel = QP_KEY_TO_CHANNEL.get(qp_ch_key, "Featured")
-qp_mn_active = st.query_params.get("mn", "0") == "1"
+qp_ch_key = st.query_params.get("ch", "All")
+default_channel = QP_KEY_TO_CHANNEL.get(qp_ch_key, "All")
 
-ctrl_search, ctrl_mn, ctrl_filters, ctrl_analytics, ctrl_random, ctrl_queue, ctrl_help = st.columns([3.7, 1.45, 1.05, 1.25, 1.15, 1.1, 0.85])
+ctrl_search, ctrl_filters, ctrl_analytics, ctrl_random, ctrl_queue, ctrl_help = st.columns([4.8, 1.05, 1.2, 1.15, 1.1, 0.85])
 
 with ctrl_search:
     search_query = st.text_input(
         "Search the archive",
         value=qp_query,
-        placeholder="Search essays, forgotten history, architecture, cinema, Mongolian podcasts...",
+        placeholder="Search essays, forgotten history, architecture, cinema, podcasts...",
         label_visibility="collapsed",
         key="main_search_input",
     )
-
-with ctrl_mn:
-    mn_label = f"Mongolia ({format_views(mn_episodes)})" if not qp_mn_active else "Mongolia ✓"
-    if st.button(mn_label, use_container_width=True, key="btn_mn_toggle"):
-        if qp_mn_active:
-            if "mn" in st.query_params:
-                del st.query_params["mn"]
-        else:
-            st.query_params["mn"] = "1"
-        st.session_state.page_limit = 18
-        st.rerun()
 
 with ctrl_filters:
     with st.popover("Filters", use_container_width=True):
         sort_by = st.selectbox(
             "Sort episodes by",
-            ["Curated Mix", "Market-Normalized Score", "Raw Gem Score", "Breakout Multiplier", "Highest Approval", "Newest First", "Longest Runtime"],
+            ["Curated Mix", "Normalized Quality", "Raw Gem Score", "Breakout Multiplier", "Highest Approval", "Newest First", "Longest Runtime"],
             index=0,
         )
         duration_band = st.radio(
@@ -1247,8 +1195,8 @@ with ctrl_analytics:
 
 with ctrl_random:
     if st.button("Random Tape", use_container_width=True, key="btn_random_tape"):
-        pool = mn_pool if qp_mn_active and not mn_pool.empty else global_pool
-        pool = filter_by_topic(pool, selected_channel if "selected_channel" in locals() else default_channel)
+        active_ch = selected_channel if "selected_channel" in locals() else default_channel
+        pool = filter_by_topic(blended_pool, active_ch)
         if pool.empty:
             pool = df
         pick = pool.head(400).sample(1).iloc[0]
@@ -1294,7 +1242,7 @@ selected_channel = st.pills(
     label_visibility="collapsed",
 )
 if not selected_channel:
-    selected_channel = "Featured"
+    selected_channel = "All"
 
 if search_query != qp_query:
     if search_query.strip():
@@ -1302,19 +1250,16 @@ if search_query != qp_query:
     elif "q" in st.query_params:
         del st.query_params["q"]
 
-desired_ch_key = CHANNEL_TO_QP_KEY.get(selected_channel, "Featured")
+desired_ch_key = CHANNEL_TO_QP_KEY.get(selected_channel, "All")
 if desired_ch_key != qp_ch_key:
-    if desired_ch_key == "Featured":
+    if desired_ch_key == "All":
         if "ch" in st.query_params:
             del st.query_params["ch"]
     else:
         st.query_params["ch"] = desired_ch_key
 
 if st.session_state.show_analytics:
-    filtered_for_stats = df
-    if qp_mn_active:
-        filtered_for_stats = filtered_for_stats[filtered_for_stats["is_mongolian"]]
-    filtered_for_stats = filter_by_topic(filtered_for_stats, selected_channel)
+    filtered_for_stats = filter_by_topic(df, selected_channel)
     if filtered_for_stats.empty:
         st.info("No episodes match the current filters to visualize.")
     else:
@@ -1323,7 +1268,6 @@ if st.session_state.show_analytics:
 
 is_curated_rotation_mode = (
     not search_query.strip()
-    and not qp_mn_active
     and duration_band == "All Lengths"
     and channel_size == "All Creators"
     and not outlier_only
@@ -1336,7 +1280,7 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
     if use_curated_rotation:
         sh_left, sh_right = st.columns([4.8, 1])
         with sh_left:
-            title_suffix = f" · {active_topic}" if active_topic != "Featured" else " · Handpicked For This Session"
+            title_suffix = f" · {active_topic}" if active_topic != "All" else " · Handpicked For This Session"
             st.markdown(
                 f"""
                 <div class="section-header" style="margin-bottom:0.4rem;">
@@ -1352,8 +1296,8 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
                 st.session_state.page_limit = 18
                 st.rerun(scope="fragment")
 
-        picks, archive_df = get_curated_rotation(global_pool, mn_pool, st.session_state.curation_seed, active_topic)
-        slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "MONGOLIA SPOTLIGHT"]
+        picks, archive_df = get_curated_rotation(blended_pool, st.session_state.curation_seed, active_topic)
+        slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "EDITOR'S WILDCARD"]
         b_cols = st.columns(3)
         for idx, (_, row) in enumerate(picks.iterrows()):
             with b_cols[idx]:
@@ -1379,18 +1323,14 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
     else:
         archive_df = base_df
 
-    if qp_mn_active and active_topic != "Featured":
-        header_label = f"Mongolia · {active_topic} ({len(archive_df):,} episodes)"
-    elif qp_mn_active:
-        header_label = f"Mongolia Broadcast ({len(archive_df):,} episodes)"
-    elif search_query.strip():
+    if search_query.strip():
         header_label = f"Results for “{html.escape(search_query.strip())}”"
-    elif active_topic != "Featured":
-        header_label = f"{active_topic} · Balanced Discovery Feed"
+    elif active_topic != "All":
+        header_label = f"{active_topic} · Discovery Feed"
     else:
-        header_label = "The Archive · Fresh Discovery Feed"
+        header_label = "The Archive · Unified Discovery Feed"
 
-    sub_count = f"{total_episodes:,} total indexed" if (use_curated_rotation and active_topic == "Featured") else f"{len(archive_df):,} episodes matching"
+    sub_count = f"{total_episodes:,} total indexed" if (use_curated_rotation and active_topic == "All") else f"{len(archive_df):,} episodes matching"
     st.markdown(
         f"""
         <div class="section-header">
@@ -1443,10 +1383,7 @@ def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: 
 if is_curated_rotation_mode:
     render_live_broadcast_and_grid(df, use_curated_rotation=True, active_topic=selected_channel)
 else:
-    filtered = df
-    if qp_mn_active:
-        filtered = filtered[filtered["is_mongolian"]]
-    filtered = filter_by_topic(filtered, selected_channel)
+    filtered = filter_by_topic(df, selected_channel)
 
     if duration_band == "Short Essay (5–20m)":
         filtered = filtered[(filtered["duration_min"] >= 5) & (filtered["duration_min"] < 20)]
@@ -1471,7 +1408,7 @@ else:
         filtered["_rank"] = (filtered["_sim"] * 100) + (filtered["market_score"] * 0.25)
         filtered = filtered.sort_values("_rank", ascending=False)
     else:
-        if sort_by in ("Curated Mix", "Market-Normalized Score"):
+        if sort_by in ("Curated Mix", "Normalized Quality"):
             filtered = filtered.sort_values("market_score", ascending=False)
         elif sort_by == "Raw Gem Score":
             filtered = filtered.sort_values("gem_score", ascending=False)
@@ -1489,4 +1426,4 @@ else:
 if st.session_state.active_video_id:
     render_screening_room(st.session_state.active_video_id, df, tfidf_matrix)
 elif st.query_params.get("onboarded") != "1" and not st.session_state.welcome_dismissed:
-    render_welcome_dialog(total_episodes, total_channels, mn_episodes)
+    render_welcome_dialog(total_episodes, total_channels)
