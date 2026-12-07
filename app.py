@@ -576,15 +576,24 @@ HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def classify_mongolian_fast(df: pd.DataFrame) -> pd.Series:
-    country = df["channel_country"].fillna("").astype(str) if "channel_country" in df.columns else pd.Series("", index=df.index)
-    head_text = df["title"].fillna("") + " " + df["channel_title"].fillna("")
+    country = df["channel_country"].to_numpy()
+    blocked = np.isin(country, list(BLOCKED_COUNTRIES))
+    is_mn_country = (country == "MN")
 
-    blocked = country.isin(BLOCKED_COUNTRIES)
-    mn_hits = head_text.str.count(MN_SIGNAL_RE).astype("int16")
-    for_hits = head_text.str.count(FOREIGN_CYRILLIC_RE).astype("int16")
+    # Fast path: only run Cyrillic regexes on rows that have Cyrillic characters
+    head_text = df["title"] + " " + df["channel_title"]
+    has_cyrillic = head_text.str.contains(r"[а-яөүёәғқңұһі]", case=False, regex=True, na=False).to_numpy()
+
+    mn_hits = np.zeros(len(df), dtype=np.int16)
+    for_hits = np.zeros(len(df), dtype=np.int16)
+
+    if np.any(has_cyrillic):
+        cyr_sub = head_text.iloc[has_cyrillic]
+        mn_hits[has_cyrillic] = cyr_sub.str.count(MN_SIGNAL_RE).to_numpy(dtype=np.int16)
+        for_hits[has_cyrillic] = cyr_sub.str.count(FOREIGN_CYRILLIC_RE).to_numpy(dtype=np.int16)
 
     vid_is_mn = (~blocked) & (
-        ((country == "MN") & (for_hits <= mn_hits)) |
+        (is_mn_country & (for_hits <= mn_hits)) |
         ((mn_hits >= 1) & (mn_hits > for_hits))
     )
 
@@ -609,7 +618,7 @@ def classify_mongolian_fast(df: pd.DataFrame) -> pd.Series:
         ].index
     )
 
-    return (~blocked) & (vid_is_mn | df["channel_id"].isin(mn_channels)) & (for_hits < 3)
+    return pd.Series((~blocked) & (vid_is_mn | df["channel_id"].isin(mn_channels).to_numpy()) & (for_hits < 3), index=df.index)
 
 
 def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
@@ -627,13 +636,12 @@ def compute_market_normalized_score(df: pd.DataFrame) -> np.ndarray:
         view_pct = np.log1p(np.maximum(sub["views"], 0)).rank(pct=True, method="average").to_numpy(dtype=np.float32)
         base_gem_pct = sub["gem_score"].rank(pct=True, method="average").to_numpy(dtype=np.float32)
 
-        cohort_score = (
+        norm_score[mask] = (
             (like_pct * 34.0)
             + (out_pct * 30.0)
             + (view_pct * 18.0)
             + (base_gem_pct * 18.0)
         )
-        norm_score[mask] = cohort_score
 
     return norm_score
 
@@ -673,39 +681,21 @@ def resolve_parquet_path() -> str:
     return PARQUET_PATH
 
 
-@st.cache_resource(max_entries=1)
+@st.cache_resource(max_entries=1, show_spinner="Loading archive...")
 def _load_vault_cached(parquet_file: str, file_mtime: float, file_size: int):
     df = pd.DataFrame()
     try:
-        pf = pq.ParquetFile(parquet_file)
-        available_cols = set(pf.schema_arrow.names)
-        cols_to_read = [c for c in REQUIRED_COLS if c in available_cols]
-
-        chunks = []
-        for rg_idx in range(pf.num_row_groups):
-            try:
-                tbl = pf.read_row_group(rg_idx, columns=cols_to_read)
-                chunks.append(tbl.to_pandas(self_destruct=True))
-            except Exception:
-                continue
-
-        if chunks:
-            df = pd.concat(chunks, ignore_index=True)
-            del chunks
-            gc.collect()
-    except Exception:
-        pass
+        schema_names = set(pq.read_schema(parquet_file).names)
+        cols_to_read = [c for c in REQUIRED_COLS if c in schema_names]
+        tbl = pq.read_table(parquet_file, columns=cols_to_read, use_threads=True)
+        df = tbl.to_pandas(self_destruct=True)
+        del tbl
+        gc.collect()
+    except Exception as e:
+        return pd.DataFrame(), pd.DataFrame(), str(e)
 
     if df.empty:
-        try:
-            df = pd.read_parquet(parquet_file)
-            keep_cols = [c for c in REQUIRED_COLS if c in df.columns]
-            df = df[keep_cols].copy()
-        except Exception as e:
-            return pd.DataFrame(), pd.DataFrame(), {}, str(e)
-
-    if df.empty:
-        return pd.DataFrame(), pd.DataFrame(), {}, "Parquet file contains 0 rows."
+        return pd.DataFrame(), pd.DataFrame(), "Parquet file contains 0 rows."
 
     defaults = {
         "channel_country": "",
@@ -731,8 +721,8 @@ def _load_vault_cached(parquet_file: str, file_mtime: float, file_size: int):
         else:
             df[col] = pd.to_numeric(df[col], errors="coerce").fillna(default_val)
 
-    df["pitch"] = df["pitch"].str.slice(0, 180)
-    df["tags"] = df["tags"].str.slice(0, 180)
+    df["pitch"] = df["pitch"].str.slice(0, 160)
+    df["tags"] = df["tags"].str.slice(0, 160)
     df["like_ratio"] = df["like_ratio"].astype(np.float32)
     df["outlier_ratio"] = df["outlier_ratio"].astype(np.float32)
     df["gem_score"] = df["gem_score"].astype(np.float32)
@@ -744,34 +734,33 @@ def _load_vault_cached(parquet_file: str, file_mtime: float, file_size: int):
     order_idx = np.argsort(-df["market_score"].to_numpy(dtype=np.float32))
     df = df.iloc[order_idx].reset_index(drop=True)
 
-    # Pre-compute boolean masks once so switching category pills takes < 5 milliseconds
-    head_text = df["title"] + " " + df["channel_title"]
-    meta_text = df["tags"] + " " + df["pitch"]
-    category_masks: dict[str, np.ndarray] = {}
-
-    for ch_name, pat in COMPILED_CHANNEL_PATTERNS.items():
-        if ch_name == "All" or pat is None:
-            continue
-        matched = (
-            df["title"].str.contains(pat, na=False).to_numpy()
-            | df["channel_title"].str.contains(pat, na=False).to_numpy()
-            | (meta_text.str.count(pat).to_numpy() >= 3)
-        )
-        excl_pat = CATEGORY_EXCLUSIONS.get(ch_name)
-        if excl_pat is not None:
-            matched = matched & (~head_text.str.contains(excl_pat, na=False).to_numpy())
-        category_masks[ch_name] = matched
-
-    del head_text, meta_text
-    gc.collect()
-
     clean_base = df[
         (~df["channel_country"].isin(BLOCKED_COUNTRIES))
         & (df["views"] >= 2_500)
     ]
     blended_pool = clean_base.head(4500).copy()
+    gc.collect()
+    return df, blended_pool, None
 
-    return df, blended_pool, category_masks, None
+
+@st.cache_data(max_entries=16, show_spinner=False)
+def get_topic_mask(_df: pd.DataFrame, channel_name: str, row_count: int) -> np.ndarray:
+    """Computed lazily per category on first click (~40ms) and cached thereafter."""
+    if channel_name == "All":
+        return np.ones(row_count, dtype=bool)
+    pat = COMPILED_CHANNEL_PATTERNS.get(channel_name)
+    if pat is None:
+        return np.ones(row_count, dtype=bool)
+
+    matched = (
+        _df["title"].str.contains(pat, na=False).to_numpy()
+        | _df["channel_title"].str.contains(pat, na=False).to_numpy()
+        | (_df["tags"].str.count(pat).to_numpy() >= 3)
+    )
+    excl_pat = CATEGORY_EXCLUSIONS.get(channel_name)
+    if excl_pat is not None:
+        matched = matched & (~_df["title"].str.contains(excl_pat, na=False).to_numpy())
+    return matched
 
 
 @st.cache_resource(max_entries=1)
@@ -794,29 +783,26 @@ def get_tfidf_engine(_df: pd.DataFrame, row_count: int):
 def load_vault():
     parquet_file = resolve_parquet_path()
     if not os.path.exists(parquet_file):
-        return pd.DataFrame(), pd.DataFrame(), {}, "File `episodes.parquet` not found in repository."
+        return pd.DataFrame(), pd.DataFrame(), "File `episodes.parquet` not found in repository."
 
     stat_info = os.stat(parquet_file)
     if stat_info.st_size < 1024:
         return (
             pd.DataFrame(),
             pd.DataFrame(),
-            {},
             f"`episodes.parquet` is {stat_info.st_size} bytes. Re-run `harvester.py` or push the full file.",
         )
 
-    df, pool, masks, err = _load_vault_cached(parquet_file, stat_info.st_mtime, stat_info.st_size)
+    df, pool, err = _load_vault_cached(parquet_file, stat_info.st_mtime, stat_info.st_size)
     if df.empty:
         _load_vault_cached.clear()
-    return df, pool, masks, err
+    return df, pool, err
 
 
-def filter_by_topic(target_df: pd.DataFrame, channel_name: str, category_masks: dict[str, np.ndarray]) -> pd.DataFrame:
+def filter_by_topic(target_df: pd.DataFrame, full_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
     if channel_name == "All" or target_df.empty:
         return target_df
-    mask = category_masks.get(channel_name)
-    if mask is None:
-        return target_df
+    mask = get_topic_mask(full_df, channel_name, len(full_df))
     return target_df[mask[target_df.index.to_numpy()]]
 
 
@@ -824,7 +810,6 @@ def filter_by_topic(target_df: pd.DataFrame, channel_name: str, category_masks: 
 def get_curated_rotation(
     _full_df: pd.DataFrame,
     _blended_pool: pd.DataFrame,
-    _category_masks: dict[str, np.ndarray],
     seed: int,
     channel_filter: str = "All",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -833,7 +818,7 @@ def get_curated_rotation(
     if channel_filter == "All":
         pool = _blended_pool
     else:
-        topic_df = filter_by_topic(_full_df, channel_filter, _category_masks)
+        topic_df = filter_by_topic(_full_df, _full_df, channel_filter)
         clean_topic = topic_df[
             (~topic_df["channel_country"].isin(BLOCKED_COUNTRIES))
             & (topic_df["views"] >= 1_500)
@@ -860,15 +845,12 @@ def get_curated_rotation(
         used_cids.add(chosen["channel_id"])
         used_vids.add(chosen["video_id"])
 
-    pod_mask = _category_masks.get("Podcasts & Talks")
-    if pod_mask is not None:
-        pod_cand = pool[
-            (pool["duration_min"] >= 25)
-            & (pool["duration_min"] <= 160)
-            & pod_mask[pool.index.to_numpy()]
-        ]
-    else:
-        pod_cand = pd.DataFrame()
+    pod_mask = get_topic_mask(_full_df, "Podcasts & Talks", len(_full_df))
+    pod_cand = pool[
+        (pool["duration_min"] >= 25)
+        & (pool["duration_min"] <= 160)
+        & pod_mask[pool.index.to_numpy()]
+    ]
     sample_slot(pod_cand if not pod_cand.empty else pool)
 
     essay_cand = pool[
@@ -1277,7 +1259,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
     st.plotly_chart(fig_bar, use_container_width=True, theme=None)
 
 
-df, blended_pool, category_masks, load_err = load_vault()
+df, blended_pool, load_err = load_vault()
 
 if df.empty:
     st.markdown(
@@ -1360,7 +1342,7 @@ with ctrl_analytics:
 with ctrl_random:
     if st.button("Random Tape", use_container_width=True, key="btn_random_tape"):
         active_ch = selected_channel if "selected_channel" in locals() else default_channel
-        pool = filter_by_topic(df, active_ch, category_masks) if active_ch != "All" else blended_pool
+        pool = filter_by_topic(df, df, active_ch) if active_ch != "All" else blended_pool
         if pool.empty:
             pool = df
         pick = pool.head(400).sample(1).iloc[0]
@@ -1399,7 +1381,7 @@ if active_ch_key != qp_ch_key:
         st.query_params["ch"] = active_ch_key
 
 if st.session_state.show_analytics:
-    filtered_for_stats = filter_by_topic(df, selected_channel, category_masks)
+    filtered_for_stats = filter_by_topic(df, df, selected_channel)
     if filtered_for_stats.empty:
         st.info("No episodes match the current filters to visualize.")
     else:
@@ -1432,7 +1414,7 @@ if is_curated_rotation_mode:
             st.session_state.curation_seed = random.randint(1, 9_999_999)
             st.session_state.page_limit = 18
 
-    picks, archive_df = get_curated_rotation(df, blended_pool, category_masks, st.session_state.curation_seed, selected_channel)
+    picks, archive_df = get_curated_rotation(df, blended_pool, st.session_state.curation_seed, selected_channel)
     slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "EDITOR'S WILDCARD"]
     b_cols = st.columns(3)
     for idx, (_, row) in enumerate(picks.iterrows()):
@@ -1444,7 +1426,7 @@ if is_curated_rotation_mode:
             )
             render_episode_card(row, active_ch_key, search_query, show_year=False)
 else:
-    filtered = filter_by_topic(df, selected_channel, category_masks)
+    filtered = filter_by_topic(df, df, selected_channel)
 
     if duration_band == "Short Essay (5–20m)":
         filtered = filtered[(filtered["duration_min"] >= 5) & (filtered["duration_min"] < 20)]
