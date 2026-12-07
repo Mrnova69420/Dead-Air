@@ -3,6 +3,7 @@ import re
 import gc
 import html
 import random
+import urllib.parse
 import pyarrow.parquet as pq
 import numpy as np
 import pandas as pd
@@ -40,11 +41,6 @@ EDITORIAL_CSS = """
     --accent-emerald: #34d399;
 }
 
-@keyframes cardFadeUp {
-    0% { opacity: 0; transform: translateY(10px) scale(0.99); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
 @keyframes pulseRing {
     0% { box-shadow: 0 0 0 0 rgba(230, 138, 69, 0.65); }
     70% { box-shadow: 0 0 0 7px rgba(230, 138, 69, 0); }
@@ -67,8 +63,8 @@ EDITORIAL_CSS = """
 
 .block-container {
     max-width: 1320px !important;
-    padding-top: 1.65rem !important;
-    padding-bottom: 4rem !important;
+    padding-top: 1.5rem !important;
+    padding-bottom: 3.5rem !important;
 }
 
 /* Masthead */
@@ -78,9 +74,9 @@ EDITORIAL_CSS = """
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 1rem;
-    padding-bottom: 1.2rem;
+    padding-bottom: 1.1rem;
     border-bottom: 1px solid var(--border-subtle);
-    margin-bottom: 1.4rem;
+    margin-bottom: 1.25rem;
 }
 .brand-group {
     display: flex;
@@ -89,7 +85,7 @@ EDITORIAL_CSS = """
 }
 .brand-title {
     font-family: 'Newsreader', Georgia, serif;
-    font-size: 2.4rem;
+    font-size: 2.35rem;
     font-weight: 500;
     letter-spacing: -0.025em;
     color: var(--text-primary);
@@ -141,16 +137,13 @@ EDITORIAL_CSS = """
     border-radius: 12px !important;
     color: var(--text-primary) !important;
     font-size: 0.96rem !important;
-    padding: 0.76rem 1.1rem !important;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
-}
-.stTextInput > div > div > input:hover {
-    border-color: rgba(255, 248, 238, 0.26) !important;
+    padding: 0.74rem 1.1rem !important;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .stTextInput > div > div > input:focus {
     background-color: var(--bg-surface) !important;
     border-color: var(--accent-amber) !important;
-    box-shadow: 0 0 0 3px rgba(230, 138, 69, 0.18), 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: 0 0 0 3px rgba(230, 138, 69, 0.18) !important;
 }
 .stTextInput > div > div > input::placeholder {
     color: var(--text-muted) !important;
@@ -165,13 +158,12 @@ div[data-testid="stPills"] button {
     font-size: 0.82rem !important;
     font-weight: 500 !important;
     padding: 0.34rem 0.95rem !important;
-    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+    transition: transform 0.1s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
 }
 div[data-testid="stPills"] button:hover {
     border-color: var(--border-strong) !important;
     color: var(--text-primary) !important;
     background-color: var(--bg-elevated) !important;
-    transform: translateY(-1px);
 }
 div[data-testid="stPills"] button:active {
     transform: scale(0.95) !important;
@@ -180,10 +172,10 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     background-color: var(--accent-amber-dim) !important;
     border-color: var(--accent-amber) !important;
     color: var(--accent-amber-soft) !important;
-    box-shadow: 0 0 16px rgba(230, 138, 69, 0.16);
+    box-shadow: 0 0 14px rgba(230, 138, 69, 0.16);
 }
 
-/* Tactile Spring Buttons */
+/* Toolbar Buttons */
 .stButton > button, [data-testid="stPopover"] > button {
     background: linear-gradient(180deg, rgba(28, 31, 38, 0.92) 0%, rgba(19, 21, 26, 0.96) 100%) !important;
     border: 1px solid var(--border-subtle) !important;
@@ -191,19 +183,15 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     border-radius: 10px !important;
     font-size: 0.82rem !important;
     font-weight: 500 !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
-    transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease !important;
+    transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease !important;
 }
 .stButton > button:hover, [data-testid="stPopover"] > button:hover {
     background: linear-gradient(180deg, rgba(36, 40, 49, 0.98) 0%, rgba(24, 27, 34, 0.98) 100%) !important;
     border-color: rgba(230, 138, 69, 0.45) !important;
     color: #fffaf3 !important;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36), 0 0 14px rgba(230, 138, 69, 0.12) !important;
 }
 .stButton > button:active, [data-testid="stPopover"] > button:active {
-    transform: scale(0.95) translateY(0px) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+    transform: scale(0.96) !important;
 }
 .stButton > button[kind="primary"] {
     background: linear-gradient(180deg, #e8914f 0%, #d47632 100%) !important;
@@ -217,11 +205,11 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 1.5rem 0 0.95rem 0;
+    margin: 1.35rem 0 0.85rem 0;
 }
 .section-title {
     font-family: 'Newsreader', Georgia, serif;
-    font-size: 1.52rem;
+    font-size: 1.5rem;
     font-weight: 500;
     color: var(--text-primary);
     letter-spacing: -0.015em;
@@ -234,21 +222,29 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     letter-spacing: 0.06em;
 }
 
-/* Episode Cards */
+/* YouTube-Style Clickable Episode Cards */
+a.ep-card-link, a.ep-card-link:visited, a.ep-card-link:hover, a.ep-card-link:active {
+    text-decoration: none !important;
+    color: inherit !important;
+    display: block;
+    cursor: pointer;
+}
 .ep-card {
     background: linear-gradient(180deg, #15181e 0%, #111318 100%);
     border: 1px solid var(--border-subtle);
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease, box-shadow 0.24s ease;
-    margin-bottom: 0.55rem;
-    animation: cardFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.26);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+    margin-bottom: 1.15rem;
 }
-.ep-card:hover {
+a.ep-card-link:hover .ep-card {
     transform: translateY(-4px);
-    border-color: rgba(230, 138, 69, 0.38);
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), 0 0 24px rgba(230, 138, 69, 0.08);
+    border-color: rgba(230, 138, 69, 0.45);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48), 0 0 22px rgba(230, 138, 69, 0.1);
+}
+a.ep-card-link:active .ep-card {
+    transform: scale(0.985);
 }
 .ep-thumb-wrap {
     position: relative;
@@ -262,18 +258,44 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
 }
-.ep-card:hover .ep-thumb-wrap img {
-    transform: scale(1.035);
-    filter: brightness(1.05);
+a.ep-card-link:hover .ep-thumb-wrap img {
+    transform: scale(1.04);
+    filter: brightness(0.86);
+}
+.ep-play-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    pointer-events: none;
+}
+a.ep-card-link:hover .ep-play-overlay {
+    opacity: 1;
+}
+.ep-play-circle {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(12, 13, 15, 0.86);
+    border: 1.5px solid rgba(230, 138, 69, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fffaf3;
+    font-size: 1.15rem;
+    padding-left: 3px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
 .ep-duration {
     position: absolute;
     bottom: 8px;
     right: 8px;
-    background: rgba(10, 11, 13, 0.88);
-    backdrop-filter: blur(6px);
+    background: rgba(10, 11, 13, 0.9);
     color: #f3f4f6;
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.7rem;
@@ -286,8 +308,7 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     position: absolute;
     top: 8px;
     left: 8px;
-    background: rgba(12, 13, 15, 0.88);
-    backdrop-filter: blur(6px);
+    background: rgba(12, 13, 15, 0.9);
     color: var(--accent-amber-soft);
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.68rem;
@@ -300,8 +321,7 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     position: absolute;
     top: 8px;
     right: 8px;
-    background: rgba(12, 13, 15, 0.88);
-    backdrop-filter: blur(6px);
+    background: rgba(12, 13, 15, 0.9);
     color: #93c5fd;
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.66rem;
@@ -311,13 +331,13 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     border: 1px solid rgba(147, 197, 253, 0.35);
 }
 .ep-body {
-    padding: 0.95rem 1rem 1rem 1rem;
+    padding: 0.9rem 1rem 0.95rem 1rem;
 }
 .ep-channel-row {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-bottom: 0.45rem;
+    margin-bottom: 0.42rem;
 }
 .ep-avatar {
     width: 20px;
@@ -346,28 +366,28 @@ div[data-testid="stPills"] button[aria-pressed="true"] {
     -webkit-box-orient: vertical;
     overflow: hidden;
     min-height: 2.95rem;
-    margin-bottom: 0.45rem;
-    transition: color 0.2s ease;
+    margin-bottom: 0.42rem;
+    transition: color 0.16s ease;
 }
-.ep-card:hover .ep-title {
-    color: #fff8ee;
+a.ep-card-link:hover .ep-title {
+    color: var(--accent-amber-soft);
 }
 .ep-pitch {
     font-size: 0.8rem;
-    line-height: 1.45;
+    line-height: 1.44;
     color: var(--text-muted);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
     min-height: 2.3rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.72rem;
 }
 .ep-stats {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 0.65rem;
+    padding-top: 0.62rem;
     border-top: 1px solid var(--border-subtle);
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.71rem;
@@ -435,8 +455,6 @@ st.markdown(EDITORIAL_CSS, unsafe_allow_html=True)
 
 if "page_limit" not in st.session_state:
     st.session_state.page_limit = 18
-if "active_video_id" not in st.session_state:
-    st.session_state.active_video_id = None
 if "welcome_shown" not in st.session_state:
     st.session_state.welcome_shown = False
 if "show_analytics" not in st.session_state:
@@ -656,7 +674,7 @@ def resolve_parquet_path() -> str:
 
 
 @st.cache_resource(max_entries=1)
-def _build_search_engine_cached(parquet_file: str, file_mtime: float, file_size: int):
+def _load_vault_cached(parquet_file: str, file_mtime: float, file_size: int):
     df = pd.DataFrame()
     try:
         pf = pq.ParquetFile(parquet_file)
@@ -684,10 +702,10 @@ def _build_search_engine_cached(parquet_file: str, file_mtime: float, file_size:
             keep_cols = [c for c in REQUIRED_COLS if c in df.columns]
             df = df[keep_cols].copy()
         except Exception as e:
-            return pd.DataFrame(), None, None, pd.DataFrame(), str(e)
+            return pd.DataFrame(), pd.DataFrame(), {}, str(e)
 
     if df.empty:
-        return pd.DataFrame(), None, None, pd.DataFrame(), "Parquet file contains 0 rows."
+        return pd.DataFrame(), pd.DataFrame(), {}, "Parquet file contains 0 rows."
 
     defaults = {
         "channel_country": "",
@@ -726,78 +744,87 @@ def _build_search_engine_cached(parquet_file: str, file_mtime: float, file_size:
     order_idx = np.argsort(-df["market_score"].to_numpy(dtype=np.float32))
     df = df.iloc[order_idx].reset_index(drop=True)
 
+    # Pre-compute boolean masks once so switching category pills takes < 5 milliseconds
+    head_text = df["title"] + " " + df["channel_title"]
+    meta_text = df["tags"] + " " + df["pitch"]
+    category_masks: dict[str, np.ndarray] = {}
+
+    for ch_name, pat in COMPILED_CHANNEL_PATTERNS.items():
+        if ch_name == "All" or pat is None:
+            continue
+        matched = (
+            df["title"].str.contains(pat, na=False).to_numpy()
+            | df["channel_title"].str.contains(pat, na=False).to_numpy()
+            | (meta_text.str.count(pat).to_numpy() >= 3)
+        )
+        excl_pat = CATEGORY_EXCLUSIONS.get(ch_name)
+        if excl_pat is not None:
+            matched = matched & (~head_text.str.contains(excl_pat, na=False).to_numpy())
+        category_masks[ch_name] = matched
+
+    del head_text, meta_text
+    gc.collect()
+
     clean_base = df[
         (~df["channel_country"].isin(BLOCKED_COUNTRIES))
         & (df["views"] >= 2_500)
     ]
     blended_pool = clean_base.head(4500).copy()
 
-    corpus = (
-        df["title"].fillna("") + " " +
-        df["channel_title"].fillna("") + " " +
-        df["tags"].fillna("")
-    )
+    return df, blended_pool, category_masks, None
+
+
+@st.cache_resource(max_entries=1)
+def get_tfidf_engine(_df: pd.DataFrame, row_count: int):
+    """Lazy-built only when user types a search query or opens Related Tapes."""
+    corpus = _df["title"] + " " + _df["channel_title"] + " " + _df["tags"]
     vectorizer = TfidfVectorizer(
         stop_words="english",
-        max_features=5000,
+        max_features=4500,
         ngram_range=(1, 1),
-        min_df=3,
+        min_df=4,
         dtype=np.float32,
     )
     tfidf_matrix = vectorizer.fit_transform(corpus)
     del corpus
     gc.collect()
-    return df, vectorizer, tfidf_matrix, blended_pool, None
+    return vectorizer, tfidf_matrix
 
 
-def load_search_engine():
+def load_vault():
     parquet_file = resolve_parquet_path()
     if not os.path.exists(parquet_file):
-        return pd.DataFrame(), None, None, pd.DataFrame(), "File `episodes.parquet` not found in repository."
+        return pd.DataFrame(), pd.DataFrame(), {}, "File `episodes.parquet` not found in repository."
 
     stat_info = os.stat(parquet_file)
     if stat_info.st_size < 1024:
         return (
             pd.DataFrame(),
-            None,
-            None,
             pd.DataFrame(),
-            f"`episodes.parquet` is {stat_info.st_size} bytes (likely a Git LFS pointer or unfinished write). Push the full Parquet binary or re-run `harvester.py`.",
+            {},
+            f"`episodes.parquet` is {stat_info.st_size} bytes. Re-run `harvester.py` or push the full file.",
         )
 
-    df, vec, mat, pool, err = _build_search_engine_cached(parquet_file, stat_info.st_mtime, stat_info.st_size)
+    df, pool, masks, err = _load_vault_cached(parquet_file, stat_info.st_mtime, stat_info.st_size)
     if df.empty:
-        _build_search_engine_cached.clear()
-    return df, vec, mat, pool, err
+        _load_vault_cached.clear()
+    return df, pool, masks, err
 
 
-def filter_by_topic(target_df: pd.DataFrame, channel_name: str) -> pd.DataFrame:
+def filter_by_topic(target_df: pd.DataFrame, channel_name: str, category_masks: dict[str, np.ndarray]) -> pd.DataFrame:
     if channel_name == "All" or target_df.empty:
         return target_df
-    pat = COMPILED_CHANNEL_PATTERNS.get(channel_name)
-    if pat is None:
+    mask = category_masks.get(channel_name)
+    if mask is None:
         return target_df
-
-    title_match = target_df["title"].str.contains(pat, na=False)
-    channel_match = target_df["channel_title"].str.contains(pat, na=False)
-    meta_text = target_df["tags"].fillna("") + " " + target_df["pitch"].fillna("")
-    meta_strong_match = meta_text.str.count(pat) >= 3
-
-    matched = title_match | channel_match | meta_strong_match
-
-    excl_pat = CATEGORY_EXCLUSIONS.get(channel_name)
-    if excl_pat is not None:
-        head_text = target_df["title"].fillna("") + " " + target_df["channel_title"].fillna("")
-        is_noise = head_text.str.contains(excl_pat, na=False)
-        matched = matched & (~is_noise)
-
-    return target_df[matched]
+    return target_df[mask[target_df.index.to_numpy()]]
 
 
-@st.cache_data(max_entries=24, show_spinner=False)
+@st.cache_data(max_entries=32, show_spinner=False)
 def get_curated_rotation(
     _full_df: pd.DataFrame,
     _blended_pool: pd.DataFrame,
+    _category_masks: dict[str, np.ndarray],
     seed: int,
     channel_filter: str = "All",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -806,12 +833,12 @@ def get_curated_rotation(
     if channel_filter == "All":
         pool = _blended_pool
     else:
-        topic_df = filter_by_topic(_full_df, channel_filter)
+        topic_df = filter_by_topic(_full_df, channel_filter, _category_masks)
         clean_topic = topic_df[
             (~topic_df["channel_country"].isin(BLOCKED_COUNTRIES))
             & (topic_df["views"] >= 1_500)
         ]
-        pool = clean_topic.head(2500) if not clean_topic.empty else topic_df.head(2500)
+        pool = clean_topic.head(2000) if not clean_topic.empty else topic_df.head(2000)
 
     if pool.empty:
         return pd.DataFrame(), pd.DataFrame()
@@ -824,7 +851,7 @@ def get_curated_rotation(
         cand = candidates[~candidates["channel_id"].isin(used_cids)]
         if cand.empty:
             return
-        top_cand = cand.head(160)
+        top_cand = cand.head(150)
         weights = np.maximum(top_cand["market_score"].to_numpy(dtype=np.float64), 1.0) ** 2.2
         weights = weights / weights.sum()
         chosen_pos = int(rng.choice(len(top_cand), p=weights))
@@ -833,12 +860,15 @@ def get_curated_rotation(
         used_cids.add(chosen["channel_id"])
         used_vids.add(chosen["video_id"])
 
-    podcast_pat = COMPILED_CHANNEL_PATTERNS["Podcasts & Talks"]
-    pod_cand = pool[
-        (pool["duration_min"] >= 25)
-        & (pool["duration_min"] <= 160)
-        & (pool["title"].str.contains(podcast_pat, na=False) | pool["channel_title"].str.contains(podcast_pat, na=False))
-    ]
+    pod_mask = _category_masks.get("Podcasts & Talks")
+    if pod_mask is not None:
+        pod_cand = pool[
+            (pool["duration_min"] >= 25)
+            & (pool["duration_min"] <= 160)
+            & pod_mask[pool.index.to_numpy()]
+        ]
+    else:
+        pod_cand = pd.DataFrame()
     sample_slot(pod_cand if not pod_cand.empty else pool)
 
     essay_cand = pool[
@@ -856,7 +886,7 @@ def get_curated_rotation(
 
     hero_df = pd.DataFrame(picks) if picks else pool.head(3)
 
-    rest = pool[~pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(750).copy()
+    rest = pool[~pool["video_id"].isin(used_vids)].drop_duplicates(subset=["channel_id"], keep="first").head(600).copy()
     if not rest.empty:
         rest["_roll"] = rest["market_score"].to_numpy(dtype=np.float64) * rng.uniform(0.68, 1.32, size=len(rest))
         rest = rest.sort_values("_roll", ascending=False).drop(columns=["_roll"])
@@ -899,12 +929,22 @@ def make_safe_pitch(row: pd.Series) -> str:
     return html.escape(f"{dur_mins}-minute feature broadcast by {ch} ({subs} subscribers).")
 
 
-def render_episode_card(row: pd.Series, show_year: bool = False):
+def build_watch_href(video_id: str, ch_key: str, query_str: str) -> str:
+    params = {"v": video_id, "onboarded": "1"}
+    if ch_key and ch_key != "All":
+        params["ch"] = ch_key
+    if query_str.strip():
+        params["q"] = query_str.strip()
+    return "?" + urllib.parse.urlencode(params)
+
+
+def render_episode_card(row: pd.Series, ch_key: str, query_str: str, show_year: bool = False):
     avatar_url = html.escape(str(row["channel_avatar"] or "https://www.gravatar.com/avatar/?d=mp"))
     thumb_url = html.escape(str(row["thumbnail"] or ""))
     ch_name = html.escape(" ".join(str(row["channel_title"] or "Unknown").split()))
     ep_title = html.escape(" ".join(str(row["title"] or "Untitled").split()))
     ep_pitch = make_safe_pitch(row)
+    watch_href = html.escape(build_watch_href(str(row["video_id"]), ch_key, query_str))
 
     outlier_badge = (
         f'<span class="ep-badge-outlier">{row["outlier_ratio"]:.1f}x breakout</span>'
@@ -915,15 +955,17 @@ def render_episode_card(row: pd.Series, show_year: bool = False):
     year_suffix = f" · {int(row['release_year'])}" if show_year else ""
 
     card_html = (
+        f'<a class="ep-card-link" href="{watch_href}" target="_self">'
         f'<div class="ep-card">'
         f'<div class="ep-thumb-wrap">'
         f'<img src="{thumb_url}" loading="lazy" />'
+        f'<div class="ep-play-overlay"><div class="ep-play-circle">▶</div></div>'
         f'{outlier_badge}{mn_badge}'
         f'<span class="ep-duration">{format_duration(row["duration_min"])}</span>'
         f'</div>'
         f'<div class="ep-body">'
         f'<div class="ep-channel-row">'
-        f'<img class="ep-avatar" src="{avatar_url}" />'
+        f'<img class="ep-avatar" src="{avatar_url}" loading="lazy" />'
         f'<span class="ep-channel-name">{ch_name}</span>'
         f'</div>'
         f'<div class="ep-title">{ep_title}</div>'
@@ -934,6 +976,7 @@ def render_episode_card(row: pd.Series, show_year: bool = False):
         f'</div>'
         f'</div>'
         f'</div>'
+        f'</a>'
     )
     st.markdown(card_html, unsafe_allow_html=True)
 
@@ -941,12 +984,11 @@ def render_episode_card(row: pd.Series, show_year: bool = False):
 def clear_watch_qp():
     if "v" in st.query_params:
         del st.query_params["v"]
-    st.session_state.active_video_id = None
 
 
 def open_screening_room(video_id: str):
-    st.session_state.active_video_id = video_id
     st.query_params["v"] = video_id
+    st.query_params["onboarded"] = "1"
 
 
 def mark_welcome_seen():
@@ -978,8 +1020,8 @@ def render_welcome_dialog(total_episodes: int, total_channels: int):
             </div>
             <div class="guide-box">
                 <div class="guide-step-num">02 · Topic Channels</div>
-                <div class="guide-step-title">Title-Verified Bilingual Filtering</div>
-                <div class="guide-step-desc">Switch topic pills (Science & Math, History & Culture, Society & Design, Tech & AI, Cinema & Music, Space & Cosmos, Podcasts) to filter cleanly across the full archive.</div>
+                <div class="guide-step-title">Instant Category Filtering</div>
+                <div class="guide-step-desc">Tap any topic pill (Science & Math, History & Culture, Society & Design, Tech & AI, Cinema & Music, Space & Cosmos, Podcasts) to switch feeds immediately.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -988,14 +1030,14 @@ def render_welcome_dialog(total_episodes: int, total_channels: int):
         st.markdown(
             """
             <div class="guide-box">
-                <div class="guide-step-num">03 · Screening Room & Related</div>
-                <div class="guide-step-title">Watch & Chain Discoveries</div>
-                <div class="guide-step-desc">Click <strong>Watch</strong> on any card to open the distraction-free player alongside TF-IDF cosine-similar recommendations.</div>
+                <div class="guide-step-num">03 · 1-Click Screening Room</div>
+                <div class="guide-step-title">Tap Any Thumbnail to Play</div>
+                <div class="guide-step-desc">Click any video thumbnail or title to launch the distraction-free player alongside related recommendations.</div>
             </div>
             <div class="guide-box">
                 <div class="guide-step-num">04 · Vault Analytics</div>
                 <div class="guide-step-title">Interactive Data Insights</div>
-                <div class="guide-step-desc">Click <strong>Analytics</strong> in the toolbar to inspect interactive Plotly charts of outlier multipliers, runtime approval, and top creators.</div>
+                <div class="guide-step-desc">Click <strong>Analytics</strong> in the toolbar to inspect outlier multipliers, runtime approval, and top independent creators.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1014,7 +1056,7 @@ def render_welcome_dialog(total_episodes: int, total_channels: int):
 
 
 @st.dialog("Screening Room", width="large", on_dismiss=clear_watch_qp)
-def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
+def render_screening_room(video_id: str, full_df: pd.DataFrame, ch_key: str, query_str: str):
     matches = full_df[full_df["video_id"] == video_id]
     if matches.empty:
         st.warning("Episode not found in vault.")
@@ -1086,32 +1128,32 @@ def render_screening_room(video_id: str, full_df: pd.DataFrame, tfidf_mat):
             clear_watch_qp()
             st.rerun()
 
-    if tfidf_mat is not None:
-        st.markdown(
-            "<div style='font-family:\"Newsreader\",serif;font-size:1.2rem;margin:1.25rem 0 0.65rem 0;color:#f4f1ea;'>More Like This</div>",
-            unsafe_allow_html=True,
-        )
-        sims = linear_kernel(tfidf_mat[row_idx : row_idx + 1], tfidf_mat).flatten()
-        top_indices = [i for i in sims.argsort()[::-1] if i != row_idx][:3]
-        rel_cols = st.columns(3)
-        for idx_pos, sim_idx in enumerate(top_indices):
-            rel = full_df.iloc[sim_idx]
-            with rel_cols[idx_pos]:
-                st.markdown(
-                    f"""
-                    <div style="background:#13151a;border:1px solid rgba(255,248,238,0.08);border-radius:10px;padding:0.65rem;">
+    _, tfidf_mat = get_tfidf_engine(full_df, len(full_df))
+    st.markdown(
+        "<div style='font-family:\"Newsreader\",serif;font-size:1.2rem;margin:1.25rem 0 0.65rem 0;color:#f4f1ea;'>More Like This</div>",
+        unsafe_allow_html=True,
+    )
+    sims = linear_kernel(tfidf_mat[row_idx : row_idx + 1], tfidf_mat).flatten()
+    top_indices = [i for i in sims.argsort()[::-1] if i != row_idx][:3]
+    rel_cols = st.columns(3)
+    for idx_pos, sim_idx in enumerate(top_indices):
+        rel = full_df.iloc[sim_idx]
+        rel_href = html.escape(build_watch_href(str(rel["video_id"]), ch_key, query_str))
+        with rel_cols[idx_pos]:
+            st.markdown(
+                f"""
+                <a class="ep-card-link" href="{rel_href}" target="_self">
+                    <div style="background:#13151a;border:1px solid rgba(255,248,238,0.08);border-radius:10px;padding:0.65rem;transition:border-color 0.16s ease;">
                         <img src="{html.escape(str(rel['thumbnail']))}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;margin-bottom:0.45rem;" />
                         <div style="font-size:0.72rem;color:#a6abb6;font-weight:600;">{html.escape(str(rel['channel_title']))}</div>
-                        <div style="font-family:'Newsreader',serif;font-size:0.95rem;color:#f4f1ea;line-height:1.3;margin:0.2rem 0 0.4rem 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                        <div style="font-family:'Newsreader',serif;font-size:0.95rem;color:#f4f1ea;line-height:1.3;margin:0.2rem 0 0.1rem 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
                             {html.escape(str(rel['title']))}
                         </div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                if st.button("Play Tape", key=f"rel_play_{video_id}_{rel['video_id']}", use_container_width=True):
-                    open_screening_room(rel["video_id"])
-                    st.rerun()
+                </a>
+                """,
+                unsafe_allow_html=True,
+            )
 
 
 def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
@@ -1235,7 +1277,7 @@ def render_analytics_view(view_df: pd.DataFrame, full_df: pd.DataFrame):
     st.plotly_chart(fig_bar, use_container_width=True, theme=None)
 
 
-df, vectorizer, tfidf_matrix, blended_pool, load_err = load_search_engine()
+df, blended_pool, category_masks, load_err = load_vault()
 
 if df.empty:
     st.markdown(
@@ -1251,13 +1293,9 @@ if df.empty:
     )
     st.info(f"The archive vault (`episodes.parquet`) is currently unavailable. {load_err or 'Run `python harvester.py` to populate your first batch of independent episodes.'}")
     if st.button("Retry Loading Vault", type="primary"):
-        _build_search_engine_cached.clear()
+        _load_vault_cached.clear()
         st.rerun()
     st.stop()
-
-qp_v = st.query_params.get("v", None)
-if qp_v and not st.session_state.active_video_id:
-    st.session_state.active_video_id = qp_v
 
 total_episodes = len(df)
 total_channels = df["channel_id"].nunique()
@@ -1322,7 +1360,7 @@ with ctrl_analytics:
 with ctrl_random:
     if st.button("Random Tape", use_container_width=True, key="btn_random_tape"):
         active_ch = selected_channel if "selected_channel" in locals() else default_channel
-        pool = filter_by_topic(df, active_ch) if active_ch != "All" else blended_pool
+        pool = filter_by_topic(df, active_ch, category_masks) if active_ch != "All" else blended_pool
         if pool.empty:
             pool = df
         pick = pool.head(400).sample(1).iloc[0]
@@ -1352,16 +1390,16 @@ if search_query != qp_query:
     elif "q" in st.query_params:
         del st.query_params["q"]
 
-desired_ch_key = CHANNEL_TO_QP_KEY.get(selected_channel, "All")
-if desired_ch_key != qp_ch_key:
-    if desired_ch_key == "All":
+active_ch_key = CHANNEL_TO_QP_KEY.get(selected_channel, "All")
+if active_ch_key != qp_ch_key:
+    if active_ch_key == "All":
         if "ch" in st.query_params:
             del st.query_params["ch"]
     else:
-        st.query_params["ch"] = desired_ch_key
+        st.query_params["ch"] = active_ch_key
 
 if st.session_state.show_analytics:
-    filtered_for_stats = filter_by_topic(df, selected_channel)
+    filtered_for_stats = filter_by_topic(df, selected_channel, category_masks)
     if filtered_for_stats.empty:
         st.info("No episodes match the current filters to visualize.")
     else:
@@ -1376,96 +1414,37 @@ is_curated_rotation_mode = (
     and sort_by == "Curated Mix"
 )
 
+if is_curated_rotation_mode:
+    sh_left, sh_right = st.columns([4.8, 1])
+    with sh_left:
+        title_suffix = f" · {selected_channel}" if selected_channel != "All" else " · Handpicked For This Session"
+        st.markdown(
+            f"""
+            <div class="section-header" style="margin-bottom:0.4rem;">
+                <div class="section-title">Curated Rotation{html.escape(title_suffix)}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with sh_right:
+        st.markdown("<div style='height:1.35rem;'></div>", unsafe_allow_html=True)
+        if st.button("↻ Shuffle Picks", use_container_width=True, key="btn_shuffle_featured"):
+            st.session_state.curation_seed = random.randint(1, 9_999_999)
+            st.session_state.page_limit = 18
 
-@st.fragment
-def render_live_broadcast_and_grid(base_df: pd.DataFrame, use_curated_rotation: bool, active_topic: str):
-    if use_curated_rotation:
-        sh_left, sh_right = st.columns([4.8, 1])
-        with sh_left:
-            title_suffix = f" · {active_topic}" if active_topic != "All" else " · Handpicked For This Session"
+    picks, archive_df = get_curated_rotation(df, blended_pool, category_masks, st.session_state.curation_seed, selected_channel)
+    slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "EDITOR'S WILDCARD"]
+    b_cols = st.columns(3)
+    for idx, (_, row) in enumerate(picks.iterrows()):
+        with b_cols[idx]:
+            tag = slot_labels[idx] if idx < len(slot_labels) else "FEATURED"
             st.markdown(
-                f"""
-                <div class="section-header" style="margin-bottom:0.4rem;">
-                    <div class="section-title">Curated Rotation{html.escape(title_suffix)}</div>
-                </div>
-                """,
+                f"<div style='font-family:\"JetBrains Mono\",monospace;font-size:0.66rem;color:#e68a45;letter-spacing:0.08em;margin-bottom:0.35rem;'>{tag}</div>",
                 unsafe_allow_html=True,
             )
-        with sh_right:
-            st.markdown("<div style='height:1.35rem;'></div>", unsafe_allow_html=True)
-            if st.button("↻ Shuffle Picks", use_container_width=True, key="btn_shuffle_featured"):
-                st.session_state.curation_seed = random.randint(1, 9_999_999)
-                st.session_state.page_limit = 18
-                st.rerun(scope="fragment")
-
-        picks, archive_df = get_curated_rotation(df, blended_pool, st.session_state.curation_seed, active_topic)
-        slot_labels = ["PODCAST & CONVERSATION", "BREAKOUT ESSAY", "EDITOR'S WILDCARD"]
-        b_cols = st.columns(3)
-        for idx, (_, row) in enumerate(picks.iterrows()):
-            with b_cols[idx]:
-                tag = slot_labels[idx] if idx < len(slot_labels) else "FEATURED"
-                st.markdown(
-                    f"<div style='font-family:\"JetBrains Mono\",monospace;font-size:0.66rem;color:#e68a45;letter-spacing:0.08em;margin-bottom:0.35rem;'>{tag}</div>",
-                    unsafe_allow_html=True,
-                )
-                render_episode_card(row, show_year=False)
-                if st.button("Watch", key=f"hero_watch_{row['video_id']}", use_container_width=True):
-                    open_screening_room(row["video_id"])
-                    st.rerun()
-    else:
-        archive_df = base_df
-
-    if search_query.strip():
-        header_label = f"Results for “{html.escape(search_query.strip())}”"
-    elif active_topic != "All":
-        header_label = f"{active_topic} · Discovery Feed"
-    else:
-        header_label = "The Archive · Unified Discovery Feed"
-
-    sub_count = f"{total_episodes:,} total indexed" if (use_curated_rotation and active_topic == "All") else f"{len(archive_df):,} episodes matching"
-    st.markdown(
-        f"""
-        <div class="section-header">
-            <div class="section-title">{header_label}</div>
-            <div class="section-sub">{sub_count}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    if archive_df.empty:
-        st.info("No episodes matched those exact filters. Try broadening your runtime or clearing the search box.")
-        return
-
-    visible_df = archive_df.head(st.session_state.page_limit)
-    rows_list = list(visible_df.iterrows())
-
-    for row_start in range(0, len(rows_list), 3):
-        cols = st.columns(3)
-        for col_idx in range(3):
-            if row_start + col_idx >= len(rows_list):
-                break
-            _, row = rows_list[row_start + col_idx]
-            with cols[col_idx]:
-                render_episode_card(row, show_year=True)
-                if st.button("Watch", key=f"grid_watch_{row['video_id']}", use_container_width=True):
-                    open_screening_room(row["video_id"])
-                    st.rerun()
-
-    if len(archive_df) > st.session_state.page_limit:
-        st.markdown("<div style='height:1rem;'></div>", unsafe_allow_html=True)
-        _, mid_col, _ = st.columns([1.5, 1, 1.5])
-        with mid_col:
-            remaining = len(archive_df) - st.session_state.page_limit
-            if st.button(f"Load More ({min(18, remaining)} of {remaining:,} remaining)", use_container_width=True, key="btn_load_more"):
-                st.session_state.page_limit += 18
-                st.rerun(scope="fragment")
-
-
-if is_curated_rotation_mode:
-    render_live_broadcast_and_grid(df, use_curated_rotation=True, active_topic=selected_channel)
+            render_episode_card(row, active_ch_key, search_query, show_year=False)
 else:
-    filtered = filter_by_topic(df, selected_channel)
+    filtered = filter_by_topic(df, selected_channel, category_masks)
 
     if duration_band == "Short Essay (5–20m)":
         filtered = filtered[(filtered["duration_min"] >= 5) & (filtered["duration_min"] < 20)]
@@ -1482,7 +1461,8 @@ else:
     if outlier_only:
         filtered = filtered[filtered["outlier_ratio"] >= 2.5]
 
-    if search_query.strip() and vectorizer is not None:
+    if search_query.strip():
+        vectorizer, tfidf_matrix = get_tfidf_engine(df, len(df))
         q_vec = vectorizer.transform([search_query.strip()])
         sim_scores = linear_kernel(q_vec, tfidf_matrix).flatten()
         filtered = filtered.assign(_sim=sim_scores[filtered.index])
@@ -1503,9 +1483,52 @@ else:
         elif sort_by == "Longest Runtime":
             filtered = filtered.sort_values("duration_min", ascending=False)
 
-    render_live_broadcast_and_grid(filtered, use_curated_rotation=False, active_topic=selected_channel)
+    archive_df = filtered
 
-if st.session_state.active_video_id:
-    render_screening_room(st.session_state.active_video_id, df, tfidf_matrix)
+if search_query.strip():
+    header_label = f"Results for “{html.escape(search_query.strip())}”"
+elif selected_channel != "All":
+    header_label = f"{selected_channel} · Discovery Feed"
+else:
+    header_label = "The Archive · Unified Discovery Feed"
+
+sub_count = f"{total_episodes:,} total indexed" if (is_curated_rotation_mode and selected_channel == "All") else f"{len(archive_df):,} episodes matching"
+st.markdown(
+    f"""
+    <div class="section-header">
+        <div class="section-title">{header_label}</div>
+        <div class="section-sub">{sub_count}</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if archive_df.empty:
+    st.info("No episodes matched those exact filters. Try broadening your runtime or clearing the search box.")
+else:
+    visible_df = archive_df.head(st.session_state.page_limit)
+    rows_list = list(visible_df.iterrows())
+
+    for row_start in range(0, len(rows_list), 3):
+        cols = st.columns(3)
+        for col_idx in range(3):
+            if row_start + col_idx >= len(rows_list):
+                break
+            _, row = rows_list[row_start + col_idx]
+            with cols[col_idx]:
+                render_episode_card(row, active_ch_key, search_query, show_year=True)
+
+    if len(archive_df) > st.session_state.page_limit:
+        st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+        _, mid_col, _ = st.columns([1.5, 1, 1.5])
+        with mid_col:
+            remaining = len(archive_df) - st.session_state.page_limit
+            if st.button(f"Load More ({min(18, remaining)} of {remaining:,} remaining)", use_container_width=True, key="btn_load_more"):
+                st.session_state.page_limit += 18
+                st.rerun()
+
+qp_v = st.query_params.get("v", None)
+if qp_v:
+    render_screening_room(qp_v, df, active_ch_key, search_query)
 elif not st.session_state.welcome_shown and st.query_params.get("onboarded") != "1":
     render_welcome_dialog(total_episodes, total_channels)
